@@ -31,6 +31,8 @@ data class ChatMessage(
     val replyToName: String = "",
     val replyToText: String = "",
     val reactions: Map<String, List<String>> = emptyMap(),
+    val readBy: List<String> = emptyList(),
+    val status: String = "sent", // "pending", "sent", "read"
     val timestamp: Long = System.currentTimeMillis()
 )
 

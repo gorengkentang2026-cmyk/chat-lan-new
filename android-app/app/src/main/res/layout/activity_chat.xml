@@ -27,10 +27,22 @@
             android:src="@drawable/ic_arrow_back"
             app:tint="@color/text_primary" />
 
+        <com.google.android.material.imageview.ShapeableImageView
+            android:id="@+id/ivHeaderAvatar"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:layout_marginStart="4dp"
+            android:background="@drawable/bg_avatar_ring"
+            android:padding="2dp"
+            android:scaleType="centerCrop"
+            android:src="@mipmap/ic_launcher"
+            app:shapeAppearanceOverlay="@style/CircleImageStyle" />
+
         <LinearLayout
+            android:id="@+id/layoutHeaderTitle"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
+            android:layout_marginStart="8dp"
             android:layout_weight="1"
             android:orientation="vertical">
 

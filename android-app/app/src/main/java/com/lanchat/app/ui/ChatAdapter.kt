@@ -1,7 +1,9 @@
 package com.lanchat.app.ui
 
+import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
@@ -49,6 +51,8 @@ class ChatAdapter(
         items.add(msg)
         notifyItemInserted(items.size - 1)
     }
+
+    fun getMessageAt(position: Int): ChatMessage? = items.getOrNull(position)
 
     override fun getItemViewType(position: Int): Int {
         val m = items[position]
@@ -124,6 +128,10 @@ class ChatAdapter(
     ) {
         tvSender?.text = msg.name.ifBlank { "Anonim" }
 
+        if (tvSender == null) {
+            applySentBubbleTheme(bubbleContainer, tvText, tvTime)
+        }
+
         if (msg.replyToId.isNotBlank() && msg.replyToText.isNotBlank()) {
             layoutQuote.visibility = View.VISIBLE
             tvQuoteName.text = msg.replyToName.ifBlank { "User" }
@@ -142,7 +150,29 @@ class ChatAdapter(
         tvText.visibility = if (msg.text.isNotBlank()) View.VISIBLE else View.GONE
         tvText.textSize = AppStrings.getFontSizeSp(tvText.context)
         tvText.text = formatMentions(msg.text)
-        tvTime.text = timeFormat.format(Date(msg.timestamp))
+        val timeStr = timeFormat.format(Date(msg.timestamp))
+        if (tvSender == null) {
+            val isRead = msg.status == "read" || msg.readBy.isNotEmpty()
+            val isPending = msg.status == "pending"
+            val tickText = when {
+                isPending -> " 🕒"
+                isRead -> " ✓✓"
+                else -> " ✓✓"
+            }
+            val fullTime = "$timeStr$tickText"
+            val sp = SpannableString(fullTime)
+            if (!isPending && isRead) {
+                sp.setSpan(
+                    ForegroundColorSpan(Color.parseColor("#22C55E")),
+                    timeStr.length,
+                    fullTime.length,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+            }
+            tvTime.text = sp
+        } else {
+            tvTime.text = timeStr
+        }
         ImageUploader.loadInto(scope, serverBaseUrl, msg.avatarUrl, ivAvatar)
 
         if (msg.imageUrl.isNotBlank()) {
@@ -175,9 +205,25 @@ class ChatAdapter(
             onMessageLongClick(msg)
             true
         }
-        bubbleContainer.setOnClickListener {
-            onMessageLongClick(msg)
+    }
+
+    private fun applySentBubbleTheme(bubble: View, tvText: TextView, tvTime: TextView) {
+        val prefs = bubble.context.getSharedPreferences("chatlan_prefs", Context.MODE_PRIVATE)
+        val colorMode = prefs.getString("bubble_color", "default") ?: "default"
+        val (bgColors, textColor) = when (colorMode) {
+            "pastel_green" -> intArrayOf(Color.parseColor("#A7F3D0"), Color.parseColor("#6EE7B7")) to Color.parseColor("#064E3B")
+            "pastel_purple" -> intArrayOf(Color.parseColor("#DDD6FE"), Color.parseColor("#C4B5FD")) to Color.parseColor("#3B0764")
+            "pastel_peach" -> intArrayOf(Color.parseColor("#FED7AA"), Color.parseColor("#FDBA74")) to Color.parseColor("#7C2D12")
+            else -> intArrayOf(Color.parseColor("#5B52F5"), Color.parseColor("#3B82F6")) to Color.WHITE
         }
+        val d = GradientDrawable(GradientDrawable.Orientation.TL_BR, bgColors).apply {
+            val r = 18f * bubble.context.resources.displayMetrics.density
+            val rSmall = 4f * bubble.context.resources.displayMetrics.density
+            cornerRadii = floatArrayOf(r, r, r, r, rSmall, rSmall, r, r)
+        }
+        bubble.background = d
+        tvText.setTextColor(textColor)
+        tvTime.setTextColor(textColor)
     }
 
     private fun formatMentions(text: String): CharSequence {

@@ -162,6 +162,8 @@ object ChatStorage {
             put("replyToName", m.replyToName)
             put("replyToText", m.replyToText)
             put("reactions", reactObj)
+            put("readBy", JSONArray(m.readBy))
+            put("status", m.status)
             put("timestamp", m.timestamp)
         }
     }
@@ -179,6 +181,12 @@ object ChatStorage {
                 if (uids.isNotEmpty()) reactMap[k] = uids
             }
         }
+        val readByList = mutableListOf<String>()
+        val rbArr = o.optJSONArray("readBy")
+        if (rbArr != null) {
+            for (i in 0 until rbArr.length()) readByList.add(rbArr.optString(i))
+        }
+        val statusVal = if (readByList.isNotEmpty()) "read" else o.optString("status", "sent")
         return ChatMessage(
             id = o.optString("id"),
             roomId = o.optString("roomId", "general").ifBlank { "general" },
@@ -194,6 +202,8 @@ object ChatStorage {
             replyToName = o.optString("replyToName"),
             replyToText = o.optString("replyToText"),
             reactions = reactMap,
+            readBy = readByList,
+            status = statusVal,
             timestamp = o.optLong("timestamp", System.currentTimeMillis())
         )
     }

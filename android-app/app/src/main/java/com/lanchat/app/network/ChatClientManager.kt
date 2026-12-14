@@ -210,6 +210,44 @@ object ChatClientManager {
         wsClient?.send(scope, jsonString)
     }
 
+    fun sendChatMessage(context: Context, msg: ChatMessage, targetUserId: String) {
+        val list = messagesByRoom.getOrPut(msg.roomId) { mutableListOf() }
+        val pendingMsg = msg.copy(status = "pending")
+        list.add(pendingMsg)
+        ChatStorage.saveMessages(context.applicationContext, messagesByRoom)
+        listeners.forEach { it.onNewMessage(pendingMsg); it.onStateUpdated() }
+
+        val payload = JSONObject().apply {
+            put("type", "chat")
+            put("id", msg.id)
+            put("roomId", msg.roomId)
+            put("targetUserId", targetUserId)
+            put("userId", msg.userId)
+            put("name", msg.name)
+            put("avatarUrl", msg.avatarUrl)
+            put("text", msg.text)
+            put("imageUrl", msg.imageUrl)
+            put("videoUrl", msg.videoUrl)
+            put("sticker", msg.sticker)
+            put("replyToId", msg.replyToId)
+            put("replyToName", msg.replyToName)
+            put("replyToText", msg.replyToText)
+            put("timestamp", msg.timestamp)
+        }.toString()
+        if (isConnected) {
+            sendRawJson(payload)
+        }
+    }
+
+    fun markRoomAsRead(roomId: String) {
+        if (!isConnected || roomId.isBlank()) return
+        val payload = JSONObject().apply {
+            put("type", "mark_read")
+            put("roomId", roomId)
+        }.toString()
+        sendRawJson(payload)
+    }
+
     fun createGroupManually(context: Context, groupName: String, avatarUrl: String = "", pin: String = "") {
         val clean = groupName.trim()
         if (clean.isEmpty()) return
@@ -275,6 +313,40 @@ object ChatClientManager {
             put("type", "update_group")
             put("groupId", groupId)
             put("avatarUrl", avatarUrl)
+        }.toString()
+        sendRawJson(payload)
+    }
+
+    fun updateGroupName(context: Context, groupId: String, newName: String) {
+        val clean = newName.trim()
+        if (clean.isEmpty()) return
+        val idx = groupsList.indexOfFirst { it.id == groupId }
+        if (idx >= 0) {
+            groupsList[idx] = groupsList[idx].copy(name = clean)
+            ChatStorage.saveGroups(context.applicationContext, groupsList)
+            listeners.forEach { it.onStateUpdated() }
+        }
+        val payload = JSONObject().apply {
+            put("type", "update_group")
+            put("groupId", groupId)
+            put("name", clean)
+        }.toString()
+        sendRawJson(payload)
+    }
+
+    fun promoteGroupAdmin(context: Context, groupId: String, targetUserId: String) {
+        val idx = groupsList.indexOfFirst { it.id == groupId }
+        if (idx >= 0) {
+            val g = groupsList[idx]
+            val newMembers = if (g.members.contains(targetUserId)) g.members else (g.members + targetUserId)
+            groupsList[idx] = g.copy(adminId = targetUserId, members = newMembers)
+            ChatStorage.saveGroups(context.applicationContext, groupsList)
+            listeners.forEach { it.onStateUpdated() }
+        }
+        val payload = JSONObject().apply {
+            put("type", "promote_group_admin")
+            put("groupId", groupId)
+            put("targetUserId", targetUserId)
         }.toString()
         sendRawJson(payload)
     }
@@ -366,18 +438,52 @@ object ChatClientManager {
                 listeners.forEach { it.onStateUpdated() }
             }
             "chat" -> {
-                val msg = ChatStorage.jsonToMessage(json)
+                val msg = ChatStorage.jsonToMessage(json).copy(status = "sent")
                 val list = messagesByRoom.getOrPut(msg.roomId) { mutableListOf() }
-                if (msg.id.isBlank() || list.none { it.id == msg.id }) {
+                val existingIdx = if (msg.id.isNotBlank()) list.indexOfFirst { it.id == msg.id } else -1
+                if (existingIdx >= 0) {
+                    val prev = list[existingIdx]
+                    val mergedReadBy = if (msg.readBy.isNotEmpty()) msg.readBy else prev.readBy
+                    list[existingIdx] = msg.copy(
+                        readBy = mergedReadBy,
+                        status = if (mergedReadBy.isNotEmpty()) "read" else "sent"
+                    )
+                } else {
                     list.add(msg)
-                    ChatStorage.saveMessages(context, messagesByRoom)
                 }
-                if (msg.roomId != activeChatRoomId && msg.userId != userId) {
+                ChatStorage.saveMessages(context, messagesByRoom)
+                if (msg.roomId == activeChatRoomId && msg.userId != userId) {
+                    markRoomAsRead(msg.roomId)
+                } else if (msg.roomId != activeChatRoomId && msg.userId != userId) {
                     unreadByRoom[msg.roomId] = (unreadByRoom[msg.roomId] ?: 0) + 1
                 }
                 listeners.forEach {
                     it.onNewMessage(msg)
                     it.onStateUpdated()
+                }
+            }
+            "messages_read" -> {
+                val rId = json.optString("roomId", "")
+                val readerId = json.optString("readerId", "")
+                val idsArr = json.optJSONArray("messageIds")
+                val idSet = mutableSetOf<String>()
+                if (idsArr != null) {
+                    for (i in 0 until idsArr.length()) idSet.add(idsArr.optString(i))
+                }
+                val list = messagesByRoom[rId]
+                if (list != null && readerId.isNotEmpty()) {
+                    var changed = false
+                    for (i in list.indices) {
+                        val m = list[i]
+                        if ((idSet.isEmpty() || idSet.contains(m.id)) && !m.readBy.contains(readerId)) {
+                            list[i] = m.copy(readBy = m.readBy + readerId, status = "read")
+                            changed = true
+                        }
+                    }
+                    if (changed) {
+                        ChatStorage.saveMessages(context, messagesByRoom)
+                        listeners.forEach { it.onStateUpdated() }
+                    }
                 }
             }
             "delete_message" -> {

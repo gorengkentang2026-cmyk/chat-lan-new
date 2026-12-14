@@ -84,6 +84,8 @@
   const confirmCreateGroupBtn = document.getElementById('confirmCreateGroupBtn');
 
   const activeRoomTitle = document.getElementById('activeRoomTitle');
+  const headerAvatarWrap = document.getElementById('headerAvatarWrap');
+  const headerTitleWrap = document.getElementById('headerTitleWrap');
   const backToHomeBtn = document.getElementById('backToHomeBtn');
   const clearChatBtn = document.getElementById('clearChatBtn');
   const messagesContainer = document.getElementById('messagesContainer');
@@ -127,6 +129,16 @@
   const toggleThemeBtn = document.getElementById('toggleThemeBtn');
   const toggleLangBtn = document.getElementById('toggleLangBtn');
   const toggleFontSizeBtn = document.getElementById('toggleFontSizeBtn');
+  const toggleBubbleColorBtn = document.getElementById('toggleBubbleColorBtn');
+  const groupSettingsModal = document.getElementById('groupSettingsModal');
+  const closeGroupSettingsBtn = document.getElementById('closeGroupSettingsBtn');
+  const editGroupAvatarInput = document.getElementById('editGroupAvatarInput');
+  const editGroupAvatarPreview = document.getElementById('editGroupAvatarPreview');
+  const editGroupAvatarPlaceholder = document.getElementById('editGroupAvatarPlaceholder');
+  const btnRenameGroupWeb = document.getElementById('btnRenameGroupWeb');
+  const btnInviteMemberWeb = document.getElementById('btnInviteMemberWeb');
+  const btnPromoteAdminWeb = document.getElementById('btnPromoteAdminWeb');
+  const btnDeleteGroupWeb = document.getElementById('btnDeleteGroupWeb');
   const toggleWebNetworkBtn = document.getElementById('toggleWebNetworkBtn');
   const webNetworkBody = document.getElementById('webNetworkBody');
   const webNetworkChevron = document.getElementById('webNetworkChevron');
@@ -137,6 +149,7 @@
   let currentTheme = safeGet('chatlan_theme', 'dark');
   let currentLang = safeGet('chatlan_lang', 'id');
   let currentFontSize = safeGet('chatlan_font_size', 'normal');
+  let currentBubbleColor = safeGet('chatlan_bubble_color', 'default');
 
   function applyThemeAndLang() {
     if (currentTheme === 'light') {
@@ -146,6 +159,17 @@
     }
     const fontPx = currentFontSize === 'small' ? '13px' : (currentFontSize === 'large' ? '17.5px' : '14.5px');
     document.documentElement.style.setProperty('--msg-font-size', fontPx);
+
+    const bubbleMap = {
+      default: { bg: 'linear-gradient(135deg, #5b52f5 0%, #3b82f6 100%)', text: '#ffffff', label: '🎨 Biru' },
+      pastel_green: { bg: 'linear-gradient(135deg, #a7f3d0 0%, #6ee7b7 100%)', text: '#064e3b', label: '🌿 Hijau Pastel' },
+      pastel_purple: { bg: 'linear-gradient(135deg, #ddd6fe 0%, #c4b5fd 100%)', text: '#3b0764', label: '💜 Ungu Pastel' },
+      pastel_peach: { bg: 'linear-gradient(135deg, #fed7aa 0%, #fdba74 100%)', text: '#7c2d12', label: '🍑 Peach Pastel' }
+    };
+    const bCfg = bubbleMap[currentBubbleColor] || bubbleMap.default;
+    document.documentElement.style.setProperty('--sent-bubble', bCfg.bg);
+    document.documentElement.style.setProperty('--sent-text', bCfg.text);
+    toggleBubbleColorBtn.textContent = bCfg.label;
 
     const en = currentLang === 'en';
     toggleThemeBtn.textContent = currentTheme === 'light' ? '☀️ Light' : '🌙 Dark';
@@ -436,7 +460,17 @@
 
     const timeEl = document.createElement('div');
     timeEl.className = 'msg-time';
-    timeEl.textContent = formatTime(msg.timestamp);
+    const timeSpan = document.createElement('span');
+    timeSpan.textContent = formatTime(msg.timestamp);
+    timeEl.appendChild(timeSpan);
+    if (isMe) {
+      const tick = document.createElement('span');
+      const isRead = msg.status === 'read' || (msg.readBy && msg.readBy.length > 0);
+      const isPending = msg.status === 'pending';
+      tick.className = `msg-tick ${isRead ? 'read' : ''}`;
+      tick.textContent = isPending ? '🕒' : '✓✓';
+      timeEl.appendChild(tick);
+    }
     bubble.appendChild(timeEl);
 
     const reactionsRow = document.createElement('div');
@@ -452,6 +486,35 @@
     replyBtn.textContent = currentLang === 'en' ? '↩ Reply' : '↩ Balas';
     replyBtn.addEventListener('click', () => setReplyTarget(msg));
     actionsRow.appendChild(replyBtn);
+
+    const copyBtn = document.createElement('button');
+    copyBtn.type = 'button';
+    copyBtn.className = 'msg-action-btn';
+    copyBtn.textContent = currentLang === 'en' ? '📋 Copy' : '📋 Salin';
+    copyBtn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(msg.text || msg.sticker || '');
+        showToast(currentLang === 'en' ? 'Message copied' : 'Pesan disalin!');
+      } catch {}
+    });
+    actionsRow.appendChild(copyBtn);
+
+    // Gulir chat ke kanan untuk Reply (Swipe-to-Reply)
+    let touchStartX = 0;
+    row.addEventListener('touchstart', (ev) => {
+      touchStartX = ev.touches[0].clientX;
+    }, { passive: true });
+    row.addEventListener('touchmove', (ev) => {
+      const dx = ev.touches[0].clientX - touchStartX;
+      if (dx > 0 && dx < 90) {
+        row.style.transform = `translateX(${dx}px)`;
+      }
+    }, { passive: true });
+    row.addEventListener('touchend', (ev) => {
+      const dx = ev.changedTouches[0].clientX - touchStartX;
+      row.style.transform = '';
+      if (dx > 55) setReplyTarget(msg);
+    });
 
     const reactBtn = document.createElement('button');
     reactBtn.type = 'button';
@@ -696,6 +759,12 @@
     typingIndicator.textContent = subtitle || 'Buat grup atau pilih kontak';
 
     const grp = groupsListData.find((g) => g.id === roomId);
+    if (grp) {
+      headerAvatarWrap.classList.remove('hidden');
+      renderAvatarElement(headerAvatarWrap, grp.name, grp.avatarUrl, '#');
+    } else {
+      headerAvatarWrap.classList.add('hidden');
+    }
     if (grp && grp.adminId === userId) {
       inviteMemberBtn.classList.remove('hidden');
     } else {
@@ -727,6 +796,9 @@
         if (m.type === 'system') appendSystemMessage(m.text);
         else appendChatMessage(m);
       });
+    }
+    if (ws && ws.readyState === WebSocket.OPEN && roomId) {
+      ws.send(JSON.stringify({ type: 'mark_read', roomId }));
     }
     renderConversations();
   }
@@ -796,6 +868,11 @@
         } else if (data.type === 'groups') {
           groupsListData = (data.groups || []).filter((g) => g.id !== 'general');
           saveLocalHistory();
+          const curGrp = groupsListData.find((g) => g.id === activeRoomId);
+          if (curGrp) {
+            activeRoomTitle.textContent = curGrp.hasPin ? `🔒 ${curGrp.name}` : curGrp.name;
+            renderAvatarElement(headerAvatarWrap, curGrp.name, curGrp.avatarUrl, '#');
+          }
           renderConversations();
         } else if (data.type === 'delete_group') {
           const gId = data.groupId;
@@ -818,17 +895,55 @@
         } else if (data.type === 'chat') {
           const rId = data.roomId || 'general';
           if (!messagesByRoom[rId]) messagesByRoom[rId] = [];
-          if (!data.id || !messagesByRoom[rId].some((x) => x.id === data.id)) {
-            messagesByRoom[rId].push(data);
+          const existingIdx = data.id ? messagesByRoom[rId].findIndex((x) => x.id === data.id) : -1;
+          if (existingIdx >= 0) {
+            const prev = messagesByRoom[rId][existingIdx];
+            const rb = (data.readBy && data.readBy.length) ? data.readBy : (prev.readBy || []);
+            messagesByRoom[rId][existingIdx] = { ...data, readBy: rb, status: rb.length > 0 ? 'read' : 'sent' };
             saveLocalHistory();
-          }
-          if (rId === activeRoomId) {
-            appendChatMessage(data);
+            if (rId === activeRoomId) {
+              const tickEl = messagesContainer.querySelector(`[data-msg-id="${data.id}"] .msg-tick`);
+              if (tickEl) {
+                tickEl.textContent = '✓✓';
+                if (rb.length > 0) tickEl.classList.add('read');
+              }
+            }
           } else {
-            unreadByRoom[rId] = (unreadByRoom[rId] || 0) + 1;
+            messagesByRoom[rId].push({ ...data, status: (data.readBy && data.readBy.length) ? 'read' : 'sent' });
+            saveLocalHistory();
+            if (rId === activeRoomId) {
+              appendChatMessage(data);
+              if (data.userId !== userId && ws && ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({ type: 'mark_read', roomId: rId }));
+              }
+            } else {
+              unreadByRoom[rId] = (unreadByRoom[rId] || 0) + 1;
+            }
           }
           renderConversations();
           notifyNewMessage(data);
+        } else if (data.type === 'messages_read') {
+          const rId = data.roomId;
+          const readerId = data.readerId;
+          const idSet = new Set(data.messageIds || []);
+          const list = messagesByRoom[rId] || [];
+          let changed = false;
+          list.forEach((m) => {
+            if ((idSet.size === 0 || idSet.has(m.id)) && readerId) {
+              if (!m.readBy) m.readBy = [];
+              if (!m.readBy.includes(readerId)) m.readBy.push(readerId);
+              m.status = 'read';
+              changed = true;
+              if (rId === activeRoomId) {
+                const tickEl = messagesContainer.querySelector(`[data-msg-id="${m.id}"] .msg-tick`);
+                if (tickEl) {
+                  tickEl.textContent = '✓✓';
+                  tickEl.classList.add('read');
+                }
+              }
+            }
+          });
+          if (changed) saveLocalHistory();
         } else if (data.type === 'delete_message') {
           const rId = data.roomId || 'general';
           if (messagesByRoom[rId]) {
@@ -1019,9 +1134,10 @@
   });
 
   function sendChatPayload({ text = '', sticker = '' }) {
-    if (!ws || ws.readyState !== WebSocket.OPEN) return;
-    ws.send(JSON.stringify({
+    if (!activeRoomId) return;
+    const msg = {
       type: 'chat',
+      id: 'msg_' + Date.now() + '_' + Math.floor(Math.random() * 900 + 100),
       roomId: activeRoomId,
       targetUserId: activeTargetUserId,
       userId,
@@ -1034,8 +1150,20 @@
       replyToId: replyTarget ? replyTarget.id : '',
       replyToName: replyTarget ? replyTarget.name : '',
       replyToText: replyTarget ? replyTarget.text : '',
+      readBy: [],
+      status: 'pending',
       timestamp: Date.now()
-    }));
+    };
+
+    if (!messagesByRoom[activeRoomId]) messagesByRoom[activeRoomId] = [];
+    messagesByRoom[activeRoomId].push(msg);
+    saveLocalHistory();
+    appendChatMessage(msg);
+    renderConversations();
+
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify(msg));
+    }
     replyTarget = null;
     replyBar.classList.add('hidden');
   }
@@ -1199,9 +1327,107 @@
   });
 
   toggleFontSizeBtn.addEventListener('click', () => {
-    currentFontSize = currentFontSize === 'small' ? 'normal' : (currentFontSize === 'normal' ? 'large' : 'small');
-    safeSet('chatlan_font_size', currentFontSize);
-    applyThemeAndLang();
+    const next = currentFontSize === 'small' ? 'normal' : (currentFontSize === 'normal' ? 'large' : 'small');
+    if (confirm(`Ubah ukuran font chat ke ${next}?`)) {
+      currentFontSize = next;
+      safeSet('chatlan_font_size', currentFontSize);
+      applyThemeAndLang();
+    }
+  });
+
+  toggleBubbleColorBtn.addEventListener('click', () => {
+    const order = ['default', 'pastel_green', 'pastel_purple', 'pastel_peach'];
+    const labels = { default: 'Biru', pastel_green: 'Hijau Pastel', pastel_purple: 'Ungu Pastel', pastel_peach: 'Peach Pastel' };
+    const next = order[(order.indexOf(currentBubbleColor) + 1) % order.length];
+    if (confirm(`Ubah warna gelembung chat ke ${labels[next]}?`)) {
+      currentBubbleColor = next;
+      safeSet('chatlan_bubble_color', currentBubbleColor);
+      applyThemeAndLang();
+    }
+  });
+
+  function openGroupSettings() {
+    const grp = groupsListData.find((g) => g.id === activeRoomId);
+    if (!grp) return;
+    if (grp.avatarUrl) {
+      editGroupAvatarPreview.src = grp.avatarUrl;
+      editGroupAvatarPreview.classList.remove('hidden');
+      editGroupAvatarPlaceholder.classList.add('hidden');
+    } else {
+      editGroupAvatarPreview.classList.add('hidden');
+      editGroupAvatarPlaceholder.classList.remove('hidden');
+    }
+    const isAdmin = grp.adminId === userId;
+    btnInviteMemberWeb.classList.toggle('hidden', !isAdmin);
+    btnPromoteAdminWeb.classList.toggle('hidden', !isAdmin);
+    groupSettingsModal.classList.remove('hidden');
+  }
+
+  headerAvatarWrap.addEventListener('click', openGroupSettings);
+  headerTitleWrap.addEventListener('click', openGroupSettings);
+  closeGroupSettingsBtn.addEventListener('click', () => groupSettingsModal.classList.add('hidden'));
+
+  editGroupAvatarInput.addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    if (!file || !activeRoomId) return;
+    try {
+      const url = await compressAndUploadImage(file, 400);
+      editGroupAvatarPreview.src = url;
+      editGroupAvatarPreview.classList.remove('hidden');
+      editGroupAvatarPlaceholder.classList.add('hidden');
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'update_group', groupId: activeRoomId, avatarUrl: url }));
+      }
+      showToast('Foto grup diperbarui');
+    } catch {
+      alert('Gagal upload foto grup.');
+    }
+  });
+
+  btnRenameGroupWeb.addEventListener('click', () => {
+    const grp = groupsListData.find((g) => g.id === activeRoomId);
+    if (!grp) return;
+    const newName = prompt('Nama grup baru:', grp.name);
+    if (newName && newName.trim() && confirm(`Yakin mengubah nama grup menjadi "${newName.trim()}"?`)) {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'update_group', groupId: grp.id, name: newName.trim() }));
+      }
+      groupSettingsModal.classList.add('hidden');
+    }
+  });
+
+  btnInviteMemberWeb.addEventListener('click', () => {
+    groupSettingsModal.classList.add('hidden');
+    inviteMemberBtn.click();
+  });
+
+  btnPromoteAdminWeb.addEventListener('click', () => {
+    const grp = groupsListData.find((g) => g.id === activeRoomId);
+    if (!grp || grp.adminId !== userId) return;
+    const candidates = [...usersListData, ...knownUsersData].filter((u, idx, arr) =>
+      u.userId && u.userId !== userId && arr.findIndex((x) => x.userId === u.userId) === idx
+    );
+    if (candidates.length === 0) {
+      alert('Belum ada user lain.');
+      return;
+    }
+    const listStr = candidates.map((u, i) => `${i + 1}. ${u.name}`).join('\n');
+    const choice = prompt(`Pilih nomor user untuk dijadikan Admin grup:\n${listStr}`);
+    const idx = parseInt(choice, 10) - 1;
+    if (!isNaN(idx) && candidates[idx] && confirm(`Jadikan ${candidates[idx].name} sebagai Admin grup?`)) {
+      ws.send(JSON.stringify({ type: 'promote_group_admin', groupId: grp.id, targetUserId: candidates[idx].userId }));
+      groupSettingsModal.classList.add('hidden');
+      showToast(`${candidates[idx].name} sekarang Admin grup`);
+    }
+  });
+
+  btnDeleteGroupWeb.addEventListener('click', () => {
+    const grp = groupsListData.find((g) => g.id === activeRoomId);
+    if (!grp) return;
+    if (confirm(`Yakin ingin menghapus grup "${grp.name}" beserta riwayat chatnya?`)) {
+      ws.send(JSON.stringify({ type: 'delete_group', groupId: grp.id }));
+      groupSettingsModal.classList.add('hidden');
+    }
   });
 
   editAvatarInput.addEventListener('change', async (e) => {
@@ -1232,16 +1458,22 @@
   });
 
   toggleThemeBtn.addEventListener('click', () => {
-    currentTheme = currentTheme === 'light' ? 'dark' : 'light';
-    safeSet('chatlan_theme', currentTheme);
-    applyThemeAndLang();
+    const next = currentTheme === 'light' ? 'dark' : 'light';
+    if (confirm(next === 'light' ? 'Ubah tema ke Light Mode?' : 'Ubah tema ke Dark Mode?')) {
+      currentTheme = next;
+      safeSet('chatlan_theme', currentTheme);
+      applyThemeAndLang();
+    }
   });
 
   toggleLangBtn.addEventListener('click', () => {
-    currentLang = currentLang === 'en' ? 'id' : 'en';
-    safeSet('chatlan_lang', currentLang);
-    applyThemeAndLang();
-    renderConversations();
+    const next = currentLang === 'en' ? 'id' : 'en';
+    if (confirm(next === 'en' ? 'Switch language to English?' : 'Ubah bahasa ke Bahasa Indonesia?')) {
+      currentLang = next;
+      safeSet('chatlan_lang', currentLang);
+      applyThemeAndLang();
+      renderConversations();
+    }
   });
 
   toggleWebNetworkBtn.addEventListener('click', () => {

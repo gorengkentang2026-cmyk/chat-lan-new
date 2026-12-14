@@ -426,10 +426,23 @@ class LocalChatServer(
             }
             "update_group" -> {
                 val gId = json.optString("groupId", "")
+                val gName = json.optString("name", "").trim()
                 val gAvatar = json.optString("avatarUrl", "")
                 val target = groups.firstOrNull { it.optString("id") == gId }
-                if (target != null && gAvatar.isNotEmpty()) {
-                    target.put("avatarUrl", gAvatar)
+                if (target != null) {
+                    if (gName.isNotEmpty()) target.put("name", gName)
+                    if (gAvatar.isNotEmpty()) target.put("avatarUrl", gAvatar)
+                    saveServerGroups()
+                    broadcastGroups()
+                }
+            }
+            "promote_group_admin" -> {
+                val gId = json.optString("groupId", "")
+                val newAdminId = json.optString("targetUserId", "")
+                val target = groups.firstOrNull { it.optString("id") == gId }
+                if (target != null && target.optString("adminId") == session.userId && newAdminId.isNotEmpty()) {
+                    target.put("adminId", newAdminId)
+                    addMemberToGroup(target, newAdminId)
                     saveServerGroups()
                     broadcastGroups()
                 }
@@ -467,9 +480,10 @@ class LocalChatServer(
             "chat" -> {
                 val roomId = json.optString("roomId", "general").ifBlank { "general" }
                 val targetUserId = json.optString("targetUserId", "")
+                val msgId = json.optString("id", "").ifBlank { UUID.randomUUID().toString().take(10) }
                 val msg = JSONObject().apply {
                     put("type", "chat")
-                    put("id", UUID.randomUUID().toString().take(8))
+                    put("id", msgId)
                     put("roomId", roomId)
                     put("targetUserId", targetUserId)
                     put("userId", json.optString("userId", session.userId))
@@ -483,6 +497,8 @@ class LocalChatServer(
                     put("replyToName", json.optString("replyToName", ""))
                     put("replyToText", json.optString("replyToText", ""))
                     put("reactions", JSONObject())
+                    put("readBy", JSONArray())
+                    put("status", "sent")
                     put("timestamp", json.optLong("timestamp", System.currentTimeMillis()))
                 }
                 messageHistory.add(msg)
@@ -494,6 +510,39 @@ class LocalChatServer(
                     sendToDmParticipants(roomId, msg.toString())
                 } else {
                     broadcastAll(msg.toString())
+                }
+            }
+            "mark_read" -> {
+                val roomId = json.optString("roomId", "")
+                val readerId = session.userId
+                if (roomId.isNotEmpty() && readerId.isNotEmpty()) {
+                    val readIds = JSONArray()
+                    messageHistory.filter { it.optString("roomId") == roomId && it.optString("userId") != readerId }
+                        .forEach { msg ->
+                            val rb = msg.optJSONArray("readBy") ?: JSONArray().also { msg.put("readBy", it) }
+                            var exists = false
+                            for (i in 0 until rb.length()) {
+                                if (rb.optString(i) == readerId) { exists = true; break }
+                            }
+                            if (!exists) {
+                                rb.put(readerId)
+                                readIds.put(msg.optString("id"))
+                            }
+                        }
+                    if (readIds.length() > 0) {
+                        saveServerHistory()
+                        val resp = JSONObject().apply {
+                            put("type", "messages_read")
+                            put("roomId", roomId)
+                            put("readerId", readerId)
+                            put("messageIds", readIds)
+                        }.toString()
+                        if (roomId.startsWith("dm_")) {
+                            sendToDmParticipants(roomId, resp)
+                        } else {
+                            broadcastAll(resp)
+                        }
+                    }
                 }
             }
             "delete_message" -> {

@@ -70,32 +70,56 @@ class SettingsActivity : AppCompatActivity() {
             Toast.makeText(this, "Alamat Browser disalin!", Toast.LENGTH_SHORT).show()
         }
 
-        // Theme Switch
+        // Theme Switch with Confirmation
         val isLight = AppStrings.isLightMode(this)
         binding.switchDarkMode.isChecked = !isLight
         binding.switchDarkMode.setOnCheckedChangeListener { _, isChecked ->
-            val next = if (isChecked) "dark" else "light"
-            prefs.edit().putString("theme_mode", next).apply()
-            AppStrings.applySavedTheme(this)
-            recreate()
+            val targetMode = if (isChecked) "dark" else "light"
+            val currentMode = prefs.getString("theme_mode", "dark") ?: "dark"
+            if (targetMode == currentMode) return@setOnCheckedChangeListener
+            confirmSettingChange(
+                if (isChecked) "Ubah tema ke Dark Mode?" else "Ubah tema ke Light Mode?",
+                onConfirm = {
+                    prefs.edit().putString("theme_mode", targetMode).apply()
+                    AppStrings.applySavedTheme(this)
+                    recreate()
+                },
+                onCancel = {
+                    binding.switchDarkMode.isChecked = !isChecked
+                }
+            )
         }
 
-        // Language Buttons
+        // Language Buttons with Confirmation
         updateLanguageUi()
         binding.btnLangId.setOnClickListener {
-            prefs.edit().putString("app_lang", "id").apply()
-            recreate()
+            if (AppStrings.isEnglish(this)) {
+                confirmSettingChange("Ubah bahasa ke Bahasa Indonesia?") {
+                    prefs.edit().putString("app_lang", "id").apply()
+                    recreate()
+                }
+            }
         }
         binding.btnLangEn.setOnClickListener {
-            prefs.edit().putString("app_lang", "en").apply()
-            recreate()
+            if (!AppStrings.isEnglish(this)) {
+                confirmSettingChange("Switch language to English?") {
+                    prefs.edit().putString("app_lang", "en").apply()
+                    recreate()
+                }
+            }
         }
 
-        // Font Size Buttons
+        // Font Size Buttons with Confirmation
         updateFontSizeUi()
-        binding.btnFontSmall.setOnClickListener { setFontSize("small") }
-        binding.btnFontNormal.setOnClickListener { setFontSize("normal") }
-        binding.btnFontLarge.setOnClickListener { setFontSize("large") }
+        binding.btnFontSmall.setOnClickListener { confirmSetFontSize("small", "Kecil") }
+        binding.btnFontNormal.setOnClickListener { confirmSetFontSize("normal", "Sedang") }
+        binding.btnFontLarge.setOnClickListener { confirmSetFontSize("large", "Besar") }
+
+        // Bubble Color Buttons with Confirmation
+        binding.btnBubbleDefault.setOnClickListener { confirmSetBubbleColor("default", "Biru Default") }
+        binding.btnBubbleGreen.setOnClickListener { confirmSetBubbleColor("pastel_green", "Hijau Pastel") }
+        binding.btnBubblePurple.setOnClickListener { confirmSetBubbleColor("pastel_purple", "Ungu Pastel") }
+        binding.btnBubblePeach.setOnClickListener { confirmSetBubbleColor("pastel_peach", "Peach Pastel") }
 
         // WiFi & IP (Buka / Tutup)
         binding.btnToggleNetworkSection.setOnClickListener {
@@ -190,10 +214,34 @@ class SettingsActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun setFontSize(mode: String) {
-        prefs.edit().putString("font_size", mode).apply()
-        updateFontSizeUi()
-        Toast.makeText(this, "Ukuran font diperbarui", Toast.LENGTH_SHORT).show()
+    private fun confirmSettingChange(
+        message: String,
+        onConfirm: () -> Unit,
+        onCancel: () -> Unit = {}
+    ) {
+        val en = AppStrings.isEnglish(this)
+        AlertDialog.Builder(this)
+            .setTitle(if (en) "Confirm Setting" else "Konfirmasi Pengaturan")
+            .setMessage(message)
+            .setPositiveButton(if (en) "Apply" else "Terapkan") { _, _ -> onConfirm() }
+            .setNegativeButton(if (en) "Cancel" else "Batal") { _, _ -> onCancel() }
+            .setOnCancelListener { onCancel() }
+            .show()
+    }
+
+    private fun confirmSetFontSize(mode: String, label: String) {
+        confirmSettingChange("Ubah ukuran font chat ke $label?") {
+            prefs.edit().putString("font_size", mode).apply()
+            updateFontSizeUi()
+            Toast.makeText(this, "Ukuran font diperbarui", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun confirmSetBubbleColor(mode: String, label: String) {
+        confirmSettingChange("Ubah warna gelembung chat ke $label?") {
+            prefs.edit().putString("bubble_color", mode).apply()
+            Toast.makeText(this, "Warna gelembung diubah ke $label", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun updateFontSizeUi() {

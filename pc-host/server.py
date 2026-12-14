@@ -286,10 +286,24 @@ def handle_client(conn):
                             broadcast_json({"type": "groups", "groups": public_groups()})
                     elif mtype == "update_group":
                         gid = data.get("groupId", "")
+                        gname = data.get("name", "").strip()
                         gavatar = data.get("avatarUrl", "")
                         for g in groups:
-                            if g.get("id") == gid and gavatar:
-                                g["avatarUrl"] = gavatar
+                            if g.get("id") == gid:
+                                if gname:
+                                    g["name"] = gname
+                                if gavatar:
+                                    g["avatarUrl"] = gavatar
+                                broadcast_json({"type": "groups", "groups": public_groups()})
+                                break
+                    elif mtype == "promote_group_admin":
+                        gid = data.get("groupId", "")
+                        new_admin = data.get("targetUserId", "")
+                        for g in groups:
+                            if g.get("id") == gid and g.get("adminId") == session["userId"] and new_admin:
+                                g["adminId"] = new_admin
+                                if new_admin not in g.setdefault("members", []):
+                                    g["members"].append(new_admin)
                                 broadcast_json({"type": "groups", "groups": public_groups()})
                                 break
                     elif mtype == "delete_group":
@@ -314,7 +328,7 @@ def handle_client(conn):
                         room_id = data.get("roomId") or "general"
                         msg = {
                             "type": "chat",
-                            "id": str(uuid.uuid4())[:8],
+                            "id": data.get("id") or str(uuid.uuid4())[:10],
                             "roomId": room_id,
                             "targetUserId": data.get("targetUserId", ""),
                             "userId": data.get("userId", session["userId"]),
@@ -328,15 +342,39 @@ def handle_client(conn):
                             "replyToName": data.get("replyToName", ""),
                             "replyToText": data.get("replyToText", ""),
                             "reactions": {},
+                            "readBy": [],
+                            "status": "sent",
                             "timestamp": data.get("timestamp", int(time.time() * 1000)),
                         }
                         history.append(msg)
-                        if len(history) > 300:
+                        if len(history) > 500:
                             history.pop(0)
                         if room_id.startswith("dm_"):
                             send_to_dm(room_id, msg)
                         else:
                             broadcast_json(msg)
+                    elif mtype == "mark_read":
+                        room_id = data.get("roomId", "")
+                        reader_id = session["userId"]
+                        if room_id and reader_id:
+                            read_ids = []
+                            for m in history:
+                                if m.get("roomId") == room_id and m.get("userId") != reader_id:
+                                    rb = m.setdefault("readBy", [])
+                                    if reader_id not in rb:
+                                        rb.append(reader_id)
+                                        read_ids.append(m.get("id"))
+                            if read_ids:
+                                resp_obj = {
+                                    "type": "messages_read",
+                                    "roomId": room_id,
+                                    "readerId": reader_id,
+                                    "messageIds": read_ids,
+                                }
+                                if room_id.startswith("dm_"):
+                                    send_to_dm(room_id, resp_obj)
+                                else:
+                                    broadcast_json(resp_obj)
                     elif mtype == "delete_message":
                         msg_id = data.get("messageId", "")
                         room_id = data.get("roomId", "general")
