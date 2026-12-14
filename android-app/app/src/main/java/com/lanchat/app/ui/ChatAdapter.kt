@@ -140,6 +140,7 @@ class ChatAdapter(
         }
 
         tvText.visibility = if (msg.text.isNotBlank()) View.VISIBLE else View.GONE
+        tvText.textSize = AppStrings.getFontSizeSp(tvText.context)
         tvText.text = formatMentions(msg.text)
         tvTime.text = timeFormat.format(Date(msg.timestamp))
         ImageUploader.loadInto(scope, serverBaseUrl, msg.avatarUrl, ivAvatar)

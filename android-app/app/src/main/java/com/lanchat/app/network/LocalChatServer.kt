@@ -32,12 +32,12 @@ class LocalChatServer(
     private val wsClients = CopyOnWriteArrayList<ClientSession>()
     private val messageHistory = CopyOnWriteArrayList<JSONObject>()
     private val deviceAccounts = ConcurrentHashMap<String, String>() // deviceId -> userId
-    private val groups = CopyOnWriteArrayList<JSONObject>().apply {
-        add(JSONObject().put("id", "general").put("name", "chatroomalluser"))
-    }
+    private val registeredAccounts = ConcurrentHashMap<String, JSONObject>() // userId -> {userId, name, avatarUrl, platform}
+    private val groups = CopyOnWriteArrayList<JSONObject>()
     private val uploadsDir = File(context.cacheDir, "chatlan_uploads").apply { mkdirs() }
     private val serverHistoryFile = File(context.filesDir, "server_history.json")
     private val serverGroupsFile = File(context.filesDir, "server_groups.json")
+    private val serverAccountsFile = File(context.filesDir, "server_accounts.json")
 
     init {
         loadServerState()
@@ -55,11 +55,20 @@ class LocalChatServer(
         runCatching {
             if (serverGroupsFile.exists()) {
                 val arr = JSONArray(serverGroupsFile.readText())
-                if (arr.length() > 0) {
-                    groups.clear()
-                    for (i in 0 until arr.length()) {
-                        arr.optJSONObject(i)?.let { groups.add(it) }
-                    }
+                groups.clear()
+                for (i in 0 until arr.length()) {
+                    val g = arr.optJSONObject(i) ?: continue
+                    if (g.optString("id") != "general") groups.add(g)
+                }
+            }
+        }
+        runCatching {
+            if (serverAccountsFile.exists()) {
+                val arr = JSONArray(serverAccountsFile.readText())
+                for (i in 0 until arr.length()) {
+                    val acc = arr.optJSONObject(i) ?: continue
+                    val uid = acc.optString("userId")
+                    if (uid.isNotEmpty()) registeredAccounts[uid] = acc
                 }
             }
         }
@@ -74,6 +83,12 @@ class LocalChatServer(
     private fun saveServerGroups() {
         runCatching {
             serverGroupsFile.writeText(JSONArray(groups).toString())
+        }
+    }
+
+    private fun saveServerAccounts() {
+        runCatching {
+            serverAccountsFile.writeText(JSONArray(registeredAccounts.values.toList()).toString())
         }
     }
 
@@ -320,9 +335,17 @@ class LocalChatServer(
                 session.avatarUrl = json.optString("avatarUrl", "")
                 session.platform = json.optString("platform", "web")
 
+                registeredAccounts[uid] = JSONObject().apply {
+                    put("userId", uid)
+                    put("name", session.name)
+                    put("avatarUrl", session.avatarUrl)
+                    put("platform", session.platform)
+                }
+                saveServerAccounts()
+
                 val visibleHistory = JSONArray()
                 messageHistory.forEach { msg ->
-                    val rId = msg.optString("roomId", "general")
+                    val rId = msg.optString("roomId", "")
                     if (!rId.startsWith("dm_") || isDmParticipant(rId, session.userId)) {
                         visibleHistory.put(msg)
                     }
@@ -331,28 +354,74 @@ class LocalChatServer(
                 val historyObj = JSONObject().apply {
                     put("type", "history")
                     put("messages", visibleHistory)
-                    put("groups", JSONArray(groups))
+                    put("groups", buildPublicGroupsArray())
                     put("users", buildUsersArray())
+                    put("allAccounts", JSONArray(registeredAccounts.values.toList()))
                 }
                 sendText(session, historyObj.toString())
 
-                broadcastSystem("${session.name} bergabung ke chatroomalluser")
                 broadcastUsers()
+                broadcastAllAccounts()
             }
             "create_group" -> {
                 val gName = json.optString("name", "").trim()
                 val gAvatar = json.optString("avatarUrl", "")
+                val gPin = json.optString("pin", "").trim()
                 if (gName.isNotEmpty()) {
+                    val membersArr = JSONArray().put(session.userId)
                     val newGroup = JSONObject().apply {
                         put("id", "grp_${UUID.randomUUID().toString().take(8)}")
                         put("name", gName)
                         put("avatarUrl", gAvatar)
-                        put("createdBy", session.userId)
+                        put("adminId", session.userId)
+                        put("pin", gPin)
+                        put("hasPin", gPin.isNotEmpty())
+                        put("members", membersArr)
                     }
                     groups.add(newGroup)
                     saveServerGroups()
                     broadcastGroups()
-                    broadcastSystem("${session.name} membuat grup \"$gName\"")
+                }
+            }
+            "verify_group_pin" -> {
+                val gId = json.optString("groupId", "")
+                val pinAttempt = json.optString("pin", "").trim()
+                val target = groups.firstOrNull { it.optString("id") == gId }
+                if (target != null) {
+                    val realPin = target.optString("pin", "")
+                    if (realPin.isEmpty() || realPin == pinAttempt) {
+                        addMemberToGroup(target, session.userId)
+                        saveServerGroups()
+                        sendText(session, JSONObject().apply {
+                            put("type", "pin_verified")
+                            put("groupId", gId)
+                            put("ok", true)
+                        }.toString())
+                        broadcastGroups()
+                    } else {
+                        sendText(session, JSONObject().apply {
+                            put("type", "pin_verified")
+                            put("groupId", gId)
+                            put("ok", false)
+                        }.toString())
+                    }
+                }
+            }
+            "invite_to_group" -> {
+                val gId = json.optString("groupId", "")
+                val targetUid = json.optString("targetUserId", "")
+                val target = groups.firstOrNull { it.optString("id") == gId }
+                if (target != null && target.optString("adminId") == session.userId && targetUid.isNotEmpty()) {
+                    addMemberToGroup(target, targetUid)
+                    saveServerGroups()
+                    broadcastGroups()
+                    val inviteNotice = JSONObject().apply {
+                        put("type", "system")
+                        put("roomId", gId)
+                        put("text", "${session.name} mengundang anggota baru ke grup")
+                        put("timestamp", System.currentTimeMillis())
+                    }.toString()
+                    broadcastAll(inviteNotice)
                 }
             }
             "update_group" -> {
@@ -367,7 +436,7 @@ class LocalChatServer(
             }
             "delete_group" -> {
                 val gId = json.optString("groupId", "")
-                if (gId.isNotEmpty() && gId != "general") {
+                if (gId.isNotEmpty()) {
                     val remGroups = groups.filter { it.optString("id") == gId }
                     groups.removeAll(remGroups)
                     val remMsgs = messageHistory.filter { it.optString("roomId") == gId }
@@ -385,7 +454,15 @@ class LocalChatServer(
             "update_profile" -> {
                 session.name = json.optString("name", session.name)
                 session.avatarUrl = json.optString("avatarUrl", session.avatarUrl)
+                registeredAccounts[session.userId] = JSONObject().apply {
+                    put("userId", session.userId)
+                    put("name", session.name)
+                    put("avatarUrl", session.avatarUrl)
+                    put("platform", session.platform)
+                }
+                saveServerAccounts()
                 broadcastUsers()
+                broadcastAllAccounts()
             }
             "chat" -> {
                 val roomId = json.optString("roomId", "general").ifBlank { "general" }
@@ -503,10 +580,36 @@ class LocalChatServer(
         }
     }
 
+    private fun addMemberToGroup(group: JSONObject, uid: String) {
+        val members = group.optJSONArray("members") ?: JSONArray().also { group.put("members", it) }
+        for (i in 0 until members.length()) {
+            if (members.optString(i) == uid) return
+        }
+        members.put(uid)
+    }
+
+    private fun buildPublicGroupsArray(): JSONArray {
+        val arr = JSONArray()
+        groups.forEach { g ->
+            val copy = JSONObject(g.toString())
+            copy.remove("pin") // Never leak raw PIN to clients
+            arr.put(copy)
+        }
+        return arr
+    }
+
     private fun broadcastGroups() {
         val obj = JSONObject().apply {
             put("type", "groups")
-            put("groups", JSONArray(groups))
+            put("groups", buildPublicGroupsArray())
+        }
+        broadcastAll(obj.toString())
+    }
+
+    private fun broadcastAllAccounts() {
+        val obj = JSONObject().apply {
+            put("type", "all_accounts")
+            put("accounts", JSONArray(registeredAccounts.values.toList()))
         }
         broadcastAll(obj.toString())
     }

@@ -260,6 +260,12 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
         val actions = mutableListOf<String>()
         val callbacks = mutableListOf<() -> Unit>()
 
+        val groupObj = ChatClientManager.groupsList.firstOrNull { it.id == roomId }
+        if (roomId.startsWith("grp_") && groupObj?.adminId == ChatClientManager.userId) {
+            actions.add("➕ Undang Anggota (Admin)")
+            callbacks.add { showAdminInviteDialog() }
+        }
+
         if (roomId.startsWith("grp_")) {
             actions.add(AppStrings.tr(this, "change_group_photo"))
             callbacks.add { pickGroupAvatarLauncher.launch("image/*") }
@@ -295,6 +301,28 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
         AlertDialog.Builder(this)
             .setTitle(roomTitle)
             .setItems(actions.toTypedArray()) { _, which -> callbacks[which].invoke() }
+            .show()
+    }
+
+    private fun showAdminInviteDialog() {
+        val groupObj = ChatClientManager.groupsList.firstOrNull { it.id == roomId } ?: return
+        val candidates = (ChatClientManager.onlineUsers + ChatClientManager.knownUsers)
+            .distinctBy { it.userId }
+            .filter { it.userId != ChatClientManager.userId && !groupObj.members.contains(it.userId) }
+
+        if (candidates.isEmpty()) {
+            Toast.makeText(this, "Semua kontak sudah tergabung di grup ini", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val names = candidates.map { it.name }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Undang Anggota ke Grup")
+            .setItems(names) { _, which ->
+                ChatClientManager.inviteToGroup(roomId, candidates[which].userId)
+                Toast.makeText(this, "${candidates[which].name} ditambahkan ke grup", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton(AppStrings.tr(this, "cancel"), null)
             .show()
     }
 

@@ -27,7 +27,12 @@ clients_lock = threading.Lock()
 clients = []  # list of dicts: {conn, userId, deviceId, name, avatarUrl, platform}
 history = []
 device_accounts = {}  # deviceId -> userId
-groups = [{"id": "general", "name": "chatroomalluser"}]
+registered_accounts = {}  # userId -> {userId, name, avatarUrl, platform}
+groups = []
+
+
+def public_groups():
+    return [{k: v for k, v in g.items() if k != "pin"} for g in groups]
 
 
 def get_local_ip():
@@ -219,9 +224,15 @@ def handle_client(conn):
                         session["name"] = data.get("name", "User")
                         session["avatarUrl"] = data.get("avatarUrl", "")
                         session["platform"] = data.get("platform", "web")
+                        registered_accounts[uid] = {
+                            "userId": uid,
+                            "name": session["name"],
+                            "avatarUrl": session["avatarUrl"],
+                            "platform": session["platform"],
+                        }
                         visible_hist = [
                             m for m in history
-                            if not m.get("roomId", "general").startswith("dm_")
+                            if not m.get("roomId", "").startswith("dm_")
                             or is_dm_participant(m.get("roomId", ""), session["userId"])
                         ]
                         ws_send_frame(
@@ -230,43 +241,75 @@ def handle_client(conn):
                             json.dumps({
                                 "type": "history",
                                 "messages": visible_hist,
-                                "groups": groups,
+                                "groups": public_groups(),
                                 "users": build_users_list(),
+                                "allAccounts": list(registered_accounts.values()),
                             }).encode("utf-8"),
                         )
-                        broadcast_json({"type": "system", "text": f"{session['name']} bergabung ke chatroomalluser"})
                         broadcast_json({"type": "users", "users": build_users_list()})
+                        broadcast_json({"type": "all_accounts", "accounts": list(registered_accounts.values())})
                     elif mtype == "create_group":
                         gname = data.get("name", "").strip()
                         gavatar = data.get("avatarUrl", "")
+                        gpin = data.get("pin", "").strip()
                         if gname:
                             groups.append({
                                 "id": f"grp_{uuid.uuid4().hex[:8]}",
                                 "name": gname,
                                 "avatarUrl": gavatar,
-                                "createdBy": session["userId"],
+                                "adminId": session["userId"],
+                                "pin": gpin,
+                                "hasPin": bool(gpin),
+                                "members": [session["userId"]],
                             })
-                            broadcast_json({"type": "groups", "groups": groups})
-                            broadcast_json({"type": "system", "text": f'{session["name"]} membuat grup "{gname}"'})
+                            broadcast_json({"type": "groups", "groups": public_groups()})
+                    elif mtype == "verify_group_pin":
+                        gid = data.get("groupId", "")
+                        pin_attempt = data.get("pin", "").strip()
+                        target = next((g for g in groups if g.get("id") == gid), None)
+                        if target:
+                            real_pin = target.get("pin", "")
+                            if not real_pin or real_pin == pin_attempt:
+                                if session["userId"] not in target.setdefault("members", []):
+                                    target["members"].append(session["userId"])
+                                ws_send_frame(conn, 0x1, json.dumps({"type": "pin_verified", "groupId": gid, "ok": True}).encode("utf-8"))
+                                broadcast_json({"type": "groups", "groups": public_groups()})
+                            else:
+                                ws_send_frame(conn, 0x1, json.dumps({"type": "pin_verified", "groupId": gid, "ok": False}).encode("utf-8"))
+                    elif mtype == "invite_to_group":
+                        gid = data.get("groupId", "")
+                        target_uid = data.get("targetUserId", "")
+                        target = next((g for g in groups if g.get("id") == gid), None)
+                        if target and target.get("adminId") == session["userId"] and target_uid:
+                            if target_uid not in target.setdefault("members", []):
+                                target["members"].append(target_uid)
+                            broadcast_json({"type": "groups", "groups": public_groups()})
                     elif mtype == "update_group":
                         gid = data.get("groupId", "")
                         gavatar = data.get("avatarUrl", "")
                         for g in groups:
                             if g.get("id") == gid and gavatar:
                                 g["avatarUrl"] = gavatar
-                                broadcast_json({"type": "groups", "groups": groups})
+                                broadcast_json({"type": "groups", "groups": public_groups()})
                                 break
                     elif mtype == "delete_group":
                         gid = data.get("groupId", "")
-                        if gid and gid != "general":
+                        if gid:
                             groups[:] = [g for g in groups if g.get("id") != gid]
                             history[:] = [m for m in history if m.get("roomId") != gid]
-                            broadcast_json({"type": "groups", "groups": groups})
+                            broadcast_json({"type": "groups", "groups": public_groups()})
                             broadcast_json({"type": "delete_group", "groupId": gid})
                     elif mtype == "update_profile":
                         session["name"] = data.get("name", session["name"])
                         session["avatarUrl"] = data.get("avatarUrl", session["avatarUrl"])
+                        registered_accounts[session["userId"]] = {
+                            "userId": session["userId"],
+                            "name": session["name"],
+                            "avatarUrl": session["avatarUrl"],
+                            "platform": session["platform"],
+                        }
                         broadcast_json({"type": "users", "users": build_users_list()})
+                        broadcast_json({"type": "all_accounts", "accounts": list(registered_accounts.values())})
                     elif mtype == "chat":
                         room_id = data.get("roomId") or "general"
                         msg = {

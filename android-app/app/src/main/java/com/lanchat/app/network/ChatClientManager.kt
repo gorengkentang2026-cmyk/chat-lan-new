@@ -45,6 +45,7 @@ object ChatClientManager {
         fun onNewMessage(msg: ChatMessage)
         fun onStatusChanged(statusText: String)
         fun onError(message: String)
+        fun onPinResult(groupId: String, ok: Boolean) {}
     }
 
     private val listeners = mutableSetOf<Listener>()
@@ -209,12 +210,12 @@ object ChatClientManager {
         wsClient?.send(scope, jsonString)
     }
 
-    fun createGroupManually(context: Context, groupName: String, avatarUrl: String = "") {
+    fun createGroupManually(context: Context, groupName: String, avatarUrl: String = "", pin: String = "") {
         val clean = groupName.trim()
         if (clean.isEmpty()) return
         if (groupsList.none { it.name.equals(clean, ignoreCase = true) }) {
             val tempId = "grp_${java.util.UUID.randomUUID().toString().take(8)}"
-            groupsList.add(ChatGroup(tempId, clean, avatarUrl))
+            groupsList.add(ChatGroup(tempId, clean, avatarUrl, adminId = userId, hasPin = pin.isNotEmpty(), members = listOf(userId)))
             ChatStorage.saveGroups(context.applicationContext, groupsList)
             listeners.forEach { it.onStateUpdated() }
         }
@@ -222,8 +223,45 @@ object ChatClientManager {
             put("type", "create_group")
             put("name", clean)
             put("avatarUrl", avatarUrl)
+            put("pin", pin)
         }.toString()
         sendRawJson(payload)
+    }
+
+    fun verifyGroupPin(groupId: String, pin: String) {
+        val payload = JSONObject().apply {
+            put("type", "verify_group_pin")
+            put("groupId", groupId)
+            put("pin", pin)
+        }.toString()
+        sendRawJson(payload)
+    }
+
+    fun inviteToGroup(groupId: String, targetUserId: String) {
+        val payload = JSONObject().apply {
+            put("type", "invite_to_group")
+            put("groupId", groupId)
+            put("targetUserId", targetUserId)
+        }.toString()
+        sendRawJson(payload)
+    }
+
+    fun updateDisplayName(context: Context, firstName: String, lastName: String) {
+        val fullName = "$firstName $lastName".trim()
+        if (fullName.isEmpty()) return
+        displayName = fullName
+        context.getSharedPreferences("chatlan_prefs", Context.MODE_PRIVATE).edit()
+            .putString("first_name", firstName)
+            .putString("last_name", lastName)
+            .apply()
+        val payload = JSONObject().apply {
+            put("type", "update_profile")
+            put("userId", userId)
+            put("name", displayName)
+            put("avatarUrl", uploadedAvatarUrl)
+        }.toString()
+        sendRawJson(payload)
+        listeners.forEach { it.onStateUpdated() }
     }
 
     fun updateGroupAvatar(context: Context, groupId: String, avatarUrl: String) {
@@ -297,7 +335,17 @@ object ChatClientManager {
                 }
                 parseGroups(context, json.optJSONArray("groups"))
                 parseUsers(context, json.optJSONArray("users"))
+                parseAllAccounts(context, json.optJSONArray("allAccounts"))
                 listeners.forEach { it.onStateUpdated() }
+            }
+            "all_accounts" -> {
+                parseAllAccounts(context, json.optJSONArray("accounts"))
+                listeners.forEach { it.onStateUpdated() }
+            }
+            "pin_verified" -> {
+                val gId = json.optString("groupId", "")
+                val ok = json.optBoolean("ok", false)
+                listeners.forEach { it.onPinResult(gId, ok) }
             }
             "groups" -> {
                 parseGroups(context, json.optJSONArray("groups"))
@@ -380,11 +428,25 @@ object ChatClientManager {
     }
 
     private fun parseGroups(context: Context, arr: JSONArray?) {
-        if (arr == null || arr.length() == 0) return
+        if (arr == null) return
         val incoming = mutableListOf<ChatGroup>()
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
-            incoming.add(ChatGroup(o.optString("id"), o.optString("name"), o.optString("avatarUrl", "")))
+            val mArr = o.optJSONArray("members")
+            val mList = mutableListOf<String>()
+            if (mArr != null) {
+                for (j in 0 until mArr.length()) mList.add(mArr.optString(j))
+            }
+            incoming.add(
+                ChatGroup(
+                    id = o.optString("id"),
+                    name = o.optString("name"),
+                    avatarUrl = o.optString("avatarUrl", ""),
+                    adminId = o.optString("adminId", ""),
+                    hasPin = o.optBoolean("hasPin", false),
+                    members = mList
+                )
+            )
         }
         incoming.forEach { g ->
             val idx = groupsList.indexOfFirst { it.id == g.id || it.name.equals(g.name, ignoreCase = true) }
@@ -395,6 +457,22 @@ object ChatClientManager {
             }
         }
         ChatStorage.saveGroups(context, groupsList)
+    }
+
+    private fun parseAllAccounts(context: Context, arr: JSONArray?) {
+        if (arr == null) return
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val u = ChatUser(
+                userId = o.optString("userId"),
+                name = o.optString("name"),
+                avatarUrl = o.optString("avatarUrl"),
+                platform = o.optString("platform", "web")
+            )
+            val idx = knownUsers.indexOfFirst { it.userId == u.userId }
+            if (idx >= 0) knownUsers[idx] = u else knownUsers.add(u)
+        }
+        ChatStorage.saveKnownUsers(context, knownUsers)
     }
 
     private fun parseUsers(context: Context, arr: JSONArray?) {

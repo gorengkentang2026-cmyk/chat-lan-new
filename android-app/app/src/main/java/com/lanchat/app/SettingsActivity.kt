@@ -5,8 +5,11 @@ import android.content.ClipboardManager
 import android.net.Uri
 import android.os.Bundle
 import android.view.View
+import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.lanchat.app.databinding.ActivitySettingsBinding
@@ -54,6 +57,7 @@ class SettingsActivity : AppCompatActivity() {
 
         // Account Description
         binding.tvAccountName.text = ChatClientManager.displayName
+        binding.btnEditName.setOnClickListener { showRenameDialog() }
         if (ChatClientManager.avatarUriString.isNotBlank()) {
             runCatching { binding.ivSettingsAvatar.setImageURI(Uri.parse(ChatClientManager.avatarUriString)) }
         }
@@ -86,6 +90,12 @@ class SettingsActivity : AppCompatActivity() {
             prefs.edit().putString("app_lang", "en").apply()
             recreate()
         }
+
+        // Font Size Buttons
+        updateFontSizeUi()
+        binding.btnFontSmall.setOnClickListener { setFontSize("small") }
+        binding.btnFontNormal.setOnClickListener { setFontSize("normal") }
+        binding.btnFontLarge.setOnClickListener { setFontSize("large") }
 
         // WiFi & IP (Buka / Tutup)
         binding.btnToggleNetworkSection.setOnClickListener {
@@ -138,6 +148,65 @@ class SettingsActivity : AppCompatActivity() {
         binding.tvAppVersion.text = "Chat LAN v$ver"
 
         applyLocalization()
+    }
+
+    private fun showRenameDialog() {
+        val en = AppStrings.isEnglish(this)
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 24, 48, 12)
+        }
+        val etFirst = EditText(this).apply {
+            setText(prefs.getString("first_name", "") ?: "")
+            hint = if (en) "First Name" else "Nama Depan"
+        }
+        val etLast = EditText(this).apply {
+            setText(prefs.getString("last_name", "") ?: "")
+            hint = if (en) "Last Name" else "Nama Belakang"
+        }
+        container.addView(etFirst)
+        container.addView(etLast)
+
+        AlertDialog.Builder(this)
+            .setTitle(if (en) "Change Name" else "Ganti Nama User")
+            .setView(container)
+            .setPositiveButton(if (en) "Save" else "Simpan") { _, _ ->
+                val fn = etFirst.text.toString().trim()
+                val ln = etLast.text.toString().trim()
+                if (fn.isEmpty()) return@setPositiveButton
+                val newFull = "$fn $ln".trim()
+                AlertDialog.Builder(this)
+                    .setTitle(if (en) "Confirm Name Change" else "Konfirmasi Ganti Nama")
+                    .setMessage(if (en) "Change your name to \"$newFull\"?" else "Yakin ingin mengganti nama menjadi \"$newFull\"?")
+                    .setPositiveButton(if (en) "Yes" else "Ya") { _, _ ->
+                        ChatClientManager.updateDisplayName(this, fn, ln)
+                        binding.tvAccountName.text = newFull
+                        Toast.makeText(this, if (en) "Name updated" else "Nama diperbarui", Toast.LENGTH_SHORT).show()
+                    }
+                    .setNegativeButton(if (en) "Cancel" else "Batal", null)
+                    .show()
+            }
+            .setNegativeButton(if (en) "Cancel" else "Batal", null)
+            .show()
+    }
+
+    private fun setFontSize(mode: String) {
+        prefs.edit().putString("font_size", mode).apply()
+        updateFontSizeUi()
+        Toast.makeText(this, "Ukuran font diperbarui", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun updateFontSizeUi() {
+        val mode = AppStrings.getFontSizeMode(this)
+        val btns = listOf(binding.btnFontSmall to "small", binding.btnFontNormal to "normal", binding.btnFontLarge to "large")
+        btns.forEach { (btn, key) ->
+            if (key == mode) {
+                btn.setBackgroundResource(R.drawable.bg_gradient_btn)
+                btn.setTextColor(0xFFFFFFFF.toInt())
+            } else {
+                btn.setBackgroundResource(R.drawable.bg_input_field)
+            }
+        }
     }
 
     private fun updateLanguageUi() {

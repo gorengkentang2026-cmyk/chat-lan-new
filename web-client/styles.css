@@ -792,7 +792,7 @@ html, body {
 }
 
 .msg-text {
-  font-size: 14.5px;
+  font-size: var(--msg-font-size, 14.5px);
   line-height: 1.48;
   white-space: pre-wrap;
 }
@@ -1292,6 +1292,30 @@ html, body {
 
 .search-wrap input:focus {
   border-color: var(--accent-2);
+}
+
+.tab-bar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.tab-btn {
+  padding: 7px 6px;
+  border-radius: 12px;
+  border: 1px solid var(--glass-border);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tab-btn.active {
+  background: var(--accent-grad);
+  border-color: transparent;
+  color: #fff;
 }
 
 /* Unified Conversation List (WhatsApp/Android style) */

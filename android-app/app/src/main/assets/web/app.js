@@ -22,11 +22,13 @@
   let isTyping = false;
   let searchQuery = '';
 
-  let activeRoomId = 'general';
+  let activeRoomId = '';
   let activeTargetUserId = '';
+  let currentTab = 'chats'; // 'chats', 'active', 'contacts'
+  let pendingPinGroup = null;
   let groupsListData = (() => {
-    try { return JSON.parse(safeGet('chatlan_groups') || 'null') || [{ id: 'general', name: 'chatroomalluser' }]; }
-    catch { return [{ id: 'general', name: 'chatroomalluser' }]; }
+    try { return (JSON.parse(safeGet('chatlan_groups') || '[]')).filter((g) => g.id !== 'general'); }
+    catch { return []; }
   })();
   let usersListData = [];
   let knownUsersData = (() => {
@@ -63,12 +65,18 @@
   const connectionStatus = document.getElementById('connectionStatus');
   const myAvatarWrap = document.getElementById('myAvatarWrap');
   const searchChatInput = document.getElementById('searchChatInput');
+  const tabChatsBtn = document.getElementById('tabChatsBtn');
+  const tabActiveBtn = document.getElementById('tabActiveBtn');
+  const tabContactsBtn = document.getElementById('tabContactsBtn');
   const conversationsListEl = document.getElementById('conversationsList');
   const onlineCountBadge = document.getElementById('onlineCountBadge');
+  const inviteMemberBtn = document.getElementById('inviteMemberBtn');
 
   const openCreateGroupBtn = document.getElementById('openCreateGroupBtn');
   const createGroupModal = document.getElementById('createGroupModal');
   const newGroupNameInput = document.getElementById('newGroupNameInput');
+  const newGroupPinInput = document.getElementById('newGroupPinInput');
+  const groupAccessRadios = document.querySelectorAll('input[name="groupAccess"]');
   const groupAvatarInput = document.getElementById('groupAvatarInput');
   const groupAvatarPreview = document.getElementById('groupAvatarPreview');
   const groupAvatarPlaceholder = document.getElementById('groupAvatarPlaceholder');
@@ -113,10 +121,12 @@
   const editAvatarPreview = document.getElementById('editAvatarPreview');
   const editAvatarPlaceholder = document.getElementById('editAvatarPlaceholder');
   const settingsAccountName = document.getElementById('settingsAccountName');
+  const editWebNameBtn = document.getElementById('editWebNameBtn');
   const settingsBrowserUrl = document.getElementById('settingsBrowserUrl');
   const settingsCopyUrlBtn = document.getElementById('settingsCopyUrlBtn');
   const toggleThemeBtn = document.getElementById('toggleThemeBtn');
   const toggleLangBtn = document.getElementById('toggleLangBtn');
+  const toggleFontSizeBtn = document.getElementById('toggleFontSizeBtn');
   const toggleWebNetworkBtn = document.getElementById('toggleWebNetworkBtn');
   const webNetworkBody = document.getElementById('webNetworkBody');
   const webNetworkChevron = document.getElementById('webNetworkChevron');
@@ -126,6 +136,7 @@
   let pendingGroupAvatarUrl = '';
   let currentTheme = safeGet('chatlan_theme', 'dark');
   let currentLang = safeGet('chatlan_lang', 'id');
+  let currentFontSize = safeGet('chatlan_font_size', 'normal');
 
   function applyThemeAndLang() {
     if (currentTheme === 'light') {
@@ -133,11 +144,16 @@
     } else {
       document.documentElement.removeAttribute('data-theme');
     }
+    const fontPx = currentFontSize === 'small' ? '13px' : (currentFontSize === 'large' ? '17.5px' : '14.5px');
+    document.documentElement.style.setProperty('--msg-font-size', fontPx);
+
     const en = currentLang === 'en';
-    toggleThemeBtn.textContent = currentTheme === 'light'
-      ? (en ? '☀️ Light' : '☀️ Light')
-      : (en ? '🌙 Dark' : '🌙 Dark');
+    toggleThemeBtn.textContent = currentTheme === 'light' ? '☀️ Light' : '🌙 Dark';
     toggleLangBtn.textContent = en ? '🌐 English' : '🌐 Indonesia';
+    toggleFontSizeBtn.textContent = currentFontSize === 'small'
+      ? (en ? 'Aa Small' : 'Aa Kecil')
+      : (currentFontSize === 'large' ? (en ? 'Aa Large' : 'Aa Besar') : (en ? 'Aa Normal' : 'Aa Sedang'));
+    document.getElementById('fontSizeSettingLabel').textContent = en ? 'Font Size' : 'Ukuran Font';
     document.getElementById('webSettingsTitle').textContent = en ? 'Settings & Account' : 'Pengaturan & Akun';
     document.getElementById('settingsAccountSub').textContent = en ? 'Tap photo to change avatar' : 'Ketuk foto untuk ubah avatar';
     document.getElementById('settingsBrowserLabel').textContent = en ? 'Web Browser Address' : 'Alamat Web Browser';
@@ -488,51 +504,79 @@
 
   function renderConversations() {
     const onlineIds = new Set(usersListData.map((u) => u.userId));
-    onlineCountBadge.textContent = usersListData.length;
-
-    const items = [];
-    groupsListData.forEach((g) => {
-      const msgs = messagesByRoom[g.id] || [];
-      const last = msgs[msgs.length - 1];
-      const name = g.id === 'general' ? 'chatroomalluser' : g.name;
-      items.push({
-        roomId: g.id,
-        title: name,
-        subtitle: formatLastMessage(last, g.id === 'general' ? 'Grup utama semua pengguna WiFi' : 'Grup Chat'),
-        avatarUrl: g.avatarUrl || '',
-        isGroup: true,
-        isOnline: true,
-        targetUserId: '',
-        unread: unreadByRoom[g.id] || 0,
-        lastTs: last ? last.timestamp : 0
-      });
-    });
-
-    const combined = [...usersListData, ...knownUsersData].filter((u, idx, arr) =>
+    const otherOnline = usersListData.filter((u) => u.userId !== userId);
+    const allContacts = [...usersListData, ...knownUsersData].filter((u, idx, arr) =>
       u.userId && u.userId !== userId && arr.findIndex((x) => x.userId === u.userId) === idx
     );
 
-    combined.forEach((u) => {
-      const dmId = getDmRoomId(userId, u.userId);
-      const msgs = messagesByRoom[dmId] || [];
-      const last = msgs[msgs.length - 1];
-      const isOnline = onlineIds.has(u.userId);
-      items.push({
-        roomId: dmId,
-        title: u.name,
-        subtitle: formatLastMessage(last, isOnline ? `● Online (${u.platform})` : 'Ketuk untuk chat privat'),
-        avatarUrl: u.avatarUrl || '',
-        isGroup: false,
-        isOnline,
-        targetUserId: u.userId,
-        unread: unreadByRoom[dmId] || 0,
-        lastTs: last ? last.timestamp : 0
+    onlineCountBadge.textContent = usersListData.length;
+    const en = currentLang === 'en';
+    tabChatsBtn.textContent = en ? 'Chats' : 'Obrolan';
+    tabActiveBtn.textContent = en ? `Active (${otherOnline.length})` : `Aktif (${otherOnline.length})`;
+    tabContactsBtn.textContent = en ? `Contacts (${allContacts.length})` : `Kontak (${allContacts.length})`;
+
+    const items = [];
+    if (currentTab === 'chats') {
+      groupsListData.forEach((g) => {
+        const msgs = messagesByRoom[g.id] || [];
+        const last = msgs[msgs.length - 1];
+        const lockMark = g.hasPin ? '🔒 ' : '';
+        items.push({
+          roomId: g.id,
+          title: `${lockMark}${g.name}`,
+          rawName: g.name,
+          subtitle: formatLastMessage(last, g.hasPin ? 'Grup Pakai PIN' : 'Grup Terbuka'),
+          avatarUrl: g.avatarUrl || '',
+          isGroup: true,
+          groupObj: g,
+          isOnline: true,
+          targetUserId: '',
+          unread: unreadByRoom[g.id] || 0,
+          lastTs: last ? last.timestamp : 0
+        });
       });
-    });
+
+      allContacts.forEach((u) => {
+        const dmId = getDmRoomId(userId, u.userId);
+        const msgs = messagesByRoom[dmId] || [];
+        if (msgs.length > 0 || onlineIds.has(u.userId)) {
+          const last = msgs[msgs.length - 1];
+          const isOnline = onlineIds.has(u.userId);
+          items.push({
+            roomId: dmId,
+            title: u.name,
+            rawName: u.name,
+            subtitle: formatLastMessage(last, isOnline ? `● Online (${u.platform})` : 'Ketuk untuk chat privat'),
+            avatarUrl: u.avatarUrl || '',
+            isGroup: false,
+            isOnline,
+            targetUserId: u.userId,
+            unread: unreadByRoom[dmId] || 0,
+            lastTs: last ? last.timestamp : 0
+          });
+        }
+      });
+    } else {
+      const source = currentTab === 'active' ? otherOnline : allContacts;
+      source.forEach((u) => {
+        const dmId = getDmRoomId(userId, u.userId);
+        const isOnline = onlineIds.has(u.userId);
+        items.push({
+          roomId: dmId,
+          title: u.name,
+          rawName: u.name,
+          subtitle: isOnline ? `● Sedang Aktif (${u.platform})` : 'Offline • Akun terdaftar',
+          avatarUrl: u.avatarUrl || '',
+          isGroup: false,
+          isOnline,
+          targetUserId: u.userId,
+          unread: unreadByRoom[dmId] || 0,
+          lastTs: 0
+        });
+      });
+    }
 
     items.sort((a, b) => {
-      if (a.roomId === 'general') return -1;
-      if (b.roomId === 'general') return 1;
       if (b.lastTs !== a.lastTs) return b.lastTs - a.lastTs;
       return (b.isOnline ? 1 : 0) - (a.isOnline ? 1 : 0);
     });
@@ -544,6 +588,16 @@
     );
 
     conversationsListEl.innerHTML = '';
+    if (filtered.length === 0) {
+      const empty = document.createElement('div');
+      empty.style.cssText = 'text-align:center;color:var(--text-muted);font-size:13px;padding:28px 14px;';
+      empty.textContent = currentTab === 'chats'
+        ? (en ? 'No groups or chats yet. Tap + New Group!' : 'Belum ada grup atau chat. Ketuk + Grup Baru!')
+        : (en ? 'No users found.' : 'Belum ada pengguna.');
+      conversationsListEl.appendChild(empty);
+      return;
+    }
+
     filtered.forEach((it) => {
       const row = document.createElement('div');
       row.className = `conv-row ${activeRoomId === it.roomId ? 'active' : ''}`;
@@ -552,7 +606,7 @@
       avWrap.className = 'conv-avatar-wrap';
       const av = document.createElement('div');
       av.className = 'avatar-circle';
-      renderAvatarElement(av, it.title, it.avatarUrl, it.isGroup ? (it.roomId === 'general' ? '🌐' : '#') : '');
+      renderAvatarElement(av, it.rawName, it.avatarUrl, it.isGroup ? '#' : '');
       avWrap.appendChild(av);
 
       if (!it.isGroup && it.isOnline) {
@@ -589,18 +643,18 @@
         bottom.appendChild(badge);
       }
 
-      if (it.isGroup && it.roomId !== 'general') {
+      if (it.isGroup) {
         const delG = document.createElement('button');
         delG.type = 'button';
         delG.className = 'conv-del-btn';
         delG.textContent = '🗑';
-        delG.title = currentLang === 'en' ? 'Delete Group' : 'Hapus Grup';
+        delG.title = en ? 'Delete Group' : 'Hapus Grup';
         delG.addEventListener('click', (ev) => {
           ev.stopPropagation();
           const ok = confirm(
-            currentLang === 'en'
-              ? `Delete group "${it.title}" and all its messages?`
-              : `Yakin ingin menghapus grup "${it.title}" beserta riwayat chatnya?`
+            en
+              ? `Delete group "${it.rawName}" and all its messages?`
+              : `Yakin ingin menghapus grup "${it.rawName}" beserta riwayat chatnya?`
           );
           if (ok && ws && ws.readyState === WebSocket.OPEN) {
             ws.send(JSON.stringify({ type: 'delete_group', groupId: it.roomId }));
@@ -615,6 +669,16 @@
       row.appendChild(body);
 
       row.addEventListener('click', () => {
+        if (it.isGroup && it.groupObj && it.groupObj.hasPin &&
+            it.groupObj.adminId !== userId &&
+            !(it.groupObj.members || []).includes(userId)) {
+          const pin = prompt(`🔒 Grup "${it.rawName}" memakai PIN. Masukkan PIN (atau minta undangan Admin):`);
+          if (pin && ws && ws.readyState === WebSocket.OPEN) {
+            pendingPinGroup = it.groupObj;
+            ws.send(JSON.stringify({ type: 'verify_group_pin', groupId: it.roomId, pin: pin.trim() }));
+          }
+          return;
+        }
         const sub = it.isGroup ? '● Terhubung WiFi LAN' : '🔒 Chat Privat 1-on-1';
         switchRoom(it.roomId, it.title, sub, it.targetUserId);
         document.body.classList.add('in-chat');
@@ -628,10 +692,28 @@
     activeRoomId = roomId;
     activeTargetUserId = targetUserId || '';
     unreadByRoom[roomId] = 0;
-    activeRoomTitle.textContent = title;
-    typingIndicator.textContent = subtitle;
+    activeRoomTitle.textContent = title || 'Pilih Obrolan';
+    typingIndicator.textContent = subtitle || 'Buat grup atau pilih kontak';
+
+    const grp = groupsListData.find((g) => g.id === roomId);
+    if (grp && grp.adminId === userId) {
+      inviteMemberBtn.classList.remove('hidden');
+    } else {
+      inviteMemberBtn.classList.add('hidden');
+    }
 
     messagesContainer.innerHTML = '';
+    if (!roomId) {
+      const banner = document.createElement('div');
+      banner.className = 'welcome-banner';
+      banner.innerHTML = `<div class="welcome-icon">💬</div>
+        <h4>Selamat datang di Chat LAN</h4>
+        <p>Buat grup baru (Terbuka atau Pakai PIN) atau pilih kontak di samping untuk mulai mengobrol.</p>`;
+      messagesContainer.appendChild(banner);
+      renderConversations();
+      return;
+    }
+
     const list = messagesByRoom[roomId] || [];
     if (list.length === 0) {
       const banner = document.createElement('div');
@@ -680,23 +762,39 @@
               messagesByRoom[rId].push(m);
             }
           });
-          if (data.groups && data.groups.length > 0) {
-            groupsListData = data.groups;
+          if (data.groups) {
+            groupsListData = data.groups.filter((g) => g.id !== 'general');
           }
           usersListData = data.users || [];
-          usersListData.forEach((u) => {
+          (data.allAccounts || usersListData).forEach((u) => {
             const idx = knownUsersData.findIndex((k) => k.userId === u.userId);
             if (idx >= 0) knownUsersData[idx] = u; else knownUsersData.push(u);
           });
           saveLocalHistory();
           switchRoom(
             activeRoomId,
-            activeRoomId === 'general' ? 'chatroomalluser' : activeRoomTitle.textContent,
+            activeRoomId ? activeRoomTitle.textContent : '',
             activeRoomId.startsWith('dm_') ? '🔒 Chat Privat 1-on-1' : '● Terhubung WiFi LAN',
             activeTargetUserId
           );
+        } else if (data.type === 'all_accounts') {
+          (data.accounts || []).forEach((u) => {
+            const idx = knownUsersData.findIndex((k) => k.userId === u.userId);
+            if (idx >= 0) knownUsersData[idx] = u; else knownUsersData.push(u);
+          });
+          saveLocalHistory();
+          renderConversations();
+        } else if (data.type === 'pin_verified') {
+          if (data.ok && pendingPinGroup && pendingPinGroup.id === data.groupId) {
+            const grp = pendingPinGroup;
+            pendingPinGroup = null;
+            switchRoom(grp.id, `🔒 ${grp.name}`, '● Terhubung WiFi LAN', '');
+            document.body.classList.add('in-chat');
+          } else {
+            alert(currentLang === 'en' ? 'Wrong group PIN!' : 'PIN grup salah!');
+          }
         } else if (data.type === 'groups') {
-          groupsListData = data.groups || [];
+          groupsListData = (data.groups || []).filter((g) => g.id !== 'general');
           saveLocalHistory();
           renderConversations();
         } else if (data.type === 'delete_group') {
@@ -705,7 +803,7 @@
           delete messagesByRoom[gId];
           saveLocalHistory();
           if (activeRoomId === gId) {
-            switchRoom('general', 'chatroomalluser', '● Terhubung WiFi LAN', '');
+            switchRoom('', '', '', '');
           } else {
             renderConversations();
           }
@@ -831,6 +929,37 @@
   searchChatInput.addEventListener('input', (e) => {
     searchQuery = e.target.value.trim().toLowerCase();
     renderConversations();
+  });
+
+  function setActiveTab(tab) {
+    currentTab = tab;
+    tabChatsBtn.classList.toggle('active', tab === 'chats');
+    tabActiveBtn.classList.toggle('active', tab === 'active');
+    tabContactsBtn.classList.toggle('active', tab === 'contacts');
+    renderConversations();
+  }
+  tabChatsBtn.addEventListener('click', () => setActiveTab('chats'));
+  tabActiveBtn.addEventListener('click', () => setActiveTab('active'));
+  tabContactsBtn.addEventListener('click', () => setActiveTab('contacts'));
+
+  inviteMemberBtn.addEventListener('click', () => {
+    const grp = groupsListData.find((g) => g.id === activeRoomId);
+    if (!grp || grp.adminId !== userId) return;
+    const allContacts = [...usersListData, ...knownUsersData].filter((u, idx, arr) =>
+      u.userId && u.userId !== userId && !(grp.members || []).includes(u.userId) &&
+      arr.findIndex((x) => x.userId === u.userId) === idx
+    );
+    if (allContacts.length === 0) {
+      alert(currentLang === 'en' ? 'All contacts are already in this group.' : 'Semua kontak sudah ada di grup ini.');
+      return;
+    }
+    const listStr = allContacts.map((u, i) => `${i + 1}. ${u.name}`).join('\n');
+    const choice = prompt(`${currentLang === 'en' ? 'Enter number to invite:' : 'Masukkan nomor kontak untuk diundang:'}\n${listStr}`);
+    const idx = parseInt(choice, 10) - 1;
+    if (!isNaN(idx) && allContacts[idx] && ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: 'invite_to_group', groupId: grp.id, targetUserId: allContacts[idx].userId }));
+      showToast(`${allContacts[idx].name} diundang ke grup`);
+    }
   });
 
   backToHomeBtn.addEventListener('click', () => {
@@ -963,8 +1092,18 @@
   });
 
   // Create Group Modal
+  groupAccessRadios.forEach((r) => {
+    r.addEventListener('change', () => {
+      const isPin = document.querySelector('input[name="groupAccess"]:checked')?.value === 'pin';
+      newGroupPinInput.classList.toggle('hidden', !isPin);
+    });
+  });
+
   openCreateGroupBtn.addEventListener('click', () => {
     newGroupNameInput.value = '';
+    newGroupPinInput.value = '';
+    newGroupPinInput.classList.add('hidden');
+    document.querySelector('input[name="groupAccess"][value="open"]').checked = true;
     pendingGroupAvatarUrl = '';
     groupAvatarPreview.classList.add('hidden');
     groupAvatarPlaceholder.classList.remove('hidden');
@@ -989,8 +1128,14 @@
 
   function submitCreateGroup() {
     const gName = newGroupNameInput.value.trim();
+    const isPin = document.querySelector('input[name="groupAccess"]:checked')?.value === 'pin';
+    const gPin = isPin ? newGroupPinInput.value.trim() : '';
     if (!gName || !ws || ws.readyState !== WebSocket.OPEN) return;
-    ws.send(JSON.stringify({ type: 'create_group', name: gName, avatarUrl: pendingGroupAvatarUrl }));
+    if (isPin && !gPin) {
+      alert(currentLang === 'en' ? 'Please enter a group PIN' : 'Masukkan PIN grup terlebih dahulu');
+      return;
+    }
+    ws.send(JSON.stringify({ type: 'create_group', name: gName, avatarUrl: pendingGroupAvatarUrl, pin: gPin }));
     createGroupModal.classList.add('hidden');
   }
   confirmCreateGroupBtn.addEventListener('click', submitCreateGroup);
@@ -1027,6 +1172,37 @@
   openWebSettingsBtn.addEventListener('click', openSettingsModal);
   myAvatarWrap.addEventListener('click', openSettingsModal);
   closeWebSettingsBtn.addEventListener('click', () => webSettingsModal.classList.add('hidden'));
+
+  editWebNameBtn.addEventListener('click', () => {
+    const newFn = prompt(currentLang === 'en' ? 'New First Name:' : 'Nama Depan Baru:', firstName);
+    if (newFn === null || !newFn.trim()) return;
+    const newLn = prompt(currentLang === 'en' ? 'New Last Name (optional):' : 'Nama Belakang Baru (opsional):', lastName) ?? '';
+    const newFull = (newFn.trim() + ' ' + newLn.trim()).trim();
+    const ok = confirm(
+      currentLang === 'en'
+        ? `Confirm changing your name to "${newFull}"?`
+        : `Yakin ingin mengganti nama menjadi "${newFull}"?`
+    );
+    if (ok) {
+      firstName = newFn.trim();
+      lastName = newLn.trim();
+      myName = newFull;
+      safeSet('chatlan_fname', firstName);
+      safeSet('chatlan_lname', lastName);
+      settingsAccountName.textContent = myName;
+      renderAvatarElement(myAvatarWrap, myName, myAvatarUrl);
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'update_profile', userId, name: myName, avatarUrl: myAvatarUrl }));
+      }
+      showToast(currentLang === 'en' ? 'Name updated' : 'Nama diperbarui');
+    }
+  });
+
+  toggleFontSizeBtn.addEventListener('click', () => {
+    currentFontSize = currentFontSize === 'small' ? 'normal' : (currentFontSize === 'normal' ? 'large' : 'small');
+    safeSet('chatlan_font_size', currentFontSize);
+    applyThemeAndLang();
+  });
 
   editAvatarInput.addEventListener('change', async (e) => {
     const file = e.target.files[0];

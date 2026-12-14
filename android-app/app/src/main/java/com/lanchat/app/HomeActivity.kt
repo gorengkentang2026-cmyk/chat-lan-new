@@ -3,17 +3,19 @@ package com.lanchat.app
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.text.Editable
+import android.text.InputType
 import android.text.TextWatcher
+import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -23,10 +25,10 @@ import androidx.core.app.NotificationCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.lanchat.app.databinding.ActivityHomeBinding
+import com.lanchat.app.model.ChatGroup
 import com.lanchat.app.model.ChatMessage
 import com.lanchat.app.network.ChatClientManager
 import com.lanchat.app.network.ImageUploader
-import com.lanchat.app.network.UdpDiscovery
 import com.lanchat.app.ui.AppStrings
 import com.lanchat.app.ui.ConversationAdapter
 import com.lanchat.app.ui.ConversationItem
@@ -39,10 +41,12 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
     private lateinit var adapter: ConversationAdapter
     private var isForeground = true
     private var searchQuery = ""
+    private var currentTab = "chats" // "chats", "active", "contacts"
 
     private var pendingNewGroupAvatarUrl = ""
     private var pendingNewGroupPhotoLabel: TextView? = null
     private var pendingEditGroupId: String = ""
+    private var pendingPinGroup: ChatGroup? = null
 
     private val prefs by lazy { getSharedPreferences("chatlan_prefs", MODE_PRIVATE) }
 
@@ -103,9 +107,6 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
         setContentView(binding.root)
         createNotificationChannel()
 
-        binding.etSearchChat.hint = AppStrings.tr(this, "search_hint")
-        binding.fabNewGroup.text = AppStrings.tr(this, "new_group_btn")
-
         val uid = prefs.getString("user_id", "") ?: ""
         val devId = prefs.getString("device_id", uid) ?: uid
         val fn = prefs.getString("first_name", "") ?: ""
@@ -124,14 +125,7 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
         adapter = ConversationAdapter(
             serverBaseUrlProvider = { ChatClientManager.serverBaseUrl },
             scope = lifecycleScope,
-            onClick = { item ->
-                val intent = Intent(this, ChatActivity::class.java).apply {
-                    putExtra("room_id", item.roomId)
-                    putExtra("room_title", item.title)
-                    putExtra("target_user_id", item.targetUserId)
-                }
-                startActivity(intent)
-            },
+            onClick = { item -> handleConversationClick(item) },
             onLongClick = { item -> showConversationOptionsDialog(item) }
         )
         binding.rvConversations.layoutManager = LinearLayoutManager(this)
@@ -146,12 +140,16 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
             override fun afterTextChanged(s: Editable?) {}
         })
 
+        binding.tabChats.setOnClickListener { selectTab("chats") }
+        binding.tabActive.setOnClickListener { selectTab("active") }
+        binding.tabAllContacts.setOnClickListener { selectTab("contacts") }
+
         binding.fabNewGroup.setOnClickListener { showCreateGroupDialog() }
         binding.btnWifiSettings.setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
 
-        rebuildConversations()
+        selectTab("chats")
 
         val isIpLocked = prefs.getBoolean("is_ip_locked", false)
         val lockedIp = if (isIpLocked) prefs.getString("locked_ip", null) else null
@@ -192,63 +190,156 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
         runOnUiThread { Toast.makeText(this, message, Toast.LENGTH_LONG).show() }
     }
 
-    override fun onNewMessage(msg: ChatMessage) {
-        if (!isForeground && msg.userId != ChatClientManager.userId && msg.type == "chat") {
-            showWindowNotification(msg)
+    override fun onPinResult(groupId: String, ok: Boolean) {
+        runOnUiThread {
+            val grp = pendingPinGroup ?: ChatClientManager.groupsList.firstOrNull { it.id == groupId }
+            if (ok && grp != null) {
+                pendingPinGroup = null
+                openChatScreen(grp.id, grp.name, "")
+            } else {
+                Toast.makeText(this, "PIN grup salah!", Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
-    private fun rebuildConversations() {
-        val list = mutableListOf<ConversationItem>()
-
-        ChatClientManager.groupsList.forEach { g ->
-            val msgs = ChatClientManager.messagesByRoom[g.id].orEmpty()
-            val last = msgs.lastOrNull()
-            val subtitle = formatLastMessage(last, if (g.id == "general") "Grup utama semua pengguna WiFi" else "Grup Chat")
-            list.add(
-                ConversationItem(
-                    roomId = g.id,
-                    title = g.name,
-                    subtitle = subtitle,
-                    avatarUrl = g.avatarUrl,
-                    isGroup = true,
-                    isOnline = true,
-                    targetUserId = "",
-                    unreadCount = ChatClientManager.unreadByRoom[g.id] ?: 0,
-                    lastTimestamp = last?.timestamp ?: 0L
-                )
-            )
+    private fun selectTab(tab: String) {
+        currentTab = tab
+        val tabs = listOf(binding.tabChats to "chats", binding.tabActive to "active", binding.tabAllContacts to "contacts")
+        tabs.forEach { (view, key) ->
+            if (key == tab) {
+                view.setBackgroundResource(R.drawable.bg_gradient_btn)
+                view.setTextColor(0xFFFFFFFF.toInt())
+            } else {
+                view.setBackgroundResource(R.drawable.bg_input_field)
+                view.setTextColor(0xFF98A3C7.toInt())
+            }
         }
+        rebuildConversations()
+    }
 
+    private fun handleConversationClick(item: ConversationItem) {
+        if (item.isGroup) {
+            val grp = ChatClientManager.groupsList.firstOrNull { it.id == item.roomId }
+            if (grp != null && grp.hasPin &&
+                grp.adminId != ChatClientManager.userId &&
+                !grp.members.contains(ChatClientManager.userId)
+            ) {
+                showEnterGroupPinDialog(grp)
+                return
+            }
+        }
+        openChatScreen(item.roomId, item.title, item.targetUserId)
+    }
+
+    private fun openChatScreen(roomId: String, title: String, targetUserId: String) {
+        val intent = Intent(this, ChatActivity::class.java).apply {
+            putExtra("room_id", roomId)
+            putExtra("room_title", title)
+            putExtra("target_user_id", targetUserId)
+        }
+        startActivity(intent)
+    }
+
+    private fun showEnterGroupPinDialog(grp: ChatGroup) {
+        val input = EditText(this).apply {
+            hint = "Masukkan PIN grup"
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        }
+        AlertDialog.Builder(this)
+            .setTitle("🔒 Grup Terkunci (${grp.name})")
+            .setMessage("Masukkan PIN untuk masuk atau minta Admin grup mengundang Anda.")
+            .setView(input)
+            .setPositiveButton("Masuk") { _, _ ->
+                val pin = input.text.toString().trim()
+                if (pin.isNotEmpty()) {
+                    pendingPinGroup = grp
+                    ChatClientManager.verifyGroupPin(grp.id, pin)
+                }
+            }
+            .setNegativeButton(AppStrings.tr(this, "cancel"), null)
+            .show()
+    }
+
+    private fun rebuildConversations() {
+        val en = AppStrings.isEnglish(this)
         val onlineIds = ChatClientManager.onlineUsers.map { it.userId }.toSet()
-        val combinedUsers = (ChatClientManager.onlineUsers + ChatClientManager.knownUsers)
+        val otherOnline = ChatClientManager.onlineUsers.filter { it.userId != ChatClientManager.userId }
+        val allContacts = (ChatClientManager.onlineUsers + ChatClientManager.knownUsers)
             .distinctBy { it.userId }
             .filter { it.userId != ChatClientManager.userId && it.userId.isNotBlank() }
 
-        combinedUsers.forEach { u ->
-            val dmId = ChatClientManager.getDmRoomId(ChatClientManager.userId, u.userId)
-            val msgs = ChatClientManager.messagesByRoom[dmId].orEmpty()
-            val last = msgs.lastOrNull()
-            val isOnline = onlineIds.contains(u.userId)
-            val defaultSub = if (isOnline) "● Online (${u.platform})" else "Ketuk untuk chat privat"
-            list.add(
-                ConversationItem(
-                    roomId = dmId,
-                    title = u.name,
-                    subtitle = formatLastMessage(last, defaultSub),
-                    avatarUrl = u.avatarUrl,
-                    isGroup = false,
-                    isOnline = isOnline,
-                    targetUserId = u.userId,
-                    unreadCount = ChatClientManager.unreadByRoom[dmId] ?: 0,
-                    lastTimestamp = last?.timestamp ?: 0L
+        binding.tabChats.text = if (en) "Chats" else "Obrolan"
+        binding.tabActive.text = if (en) "Active (${otherOnline.size})" else "Aktif (${otherOnline.size})"
+        binding.tabAllContacts.text = if (en) "Contacts (${allContacts.size})" else "Kontak (${allContacts.size})"
+
+        val list = mutableListOf<ConversationItem>()
+
+        if (currentTab == "chats") {
+            ChatClientManager.groupsList.forEach { g ->
+                val msgs = ChatClientManager.messagesByRoom[g.id].orEmpty()
+                val last = msgs.lastOrNull()
+                val lockMark = if (g.hasPin) "🔒 " else ""
+                val defaultSub = if (g.hasPin) "Grup Pakai PIN" else "Grup Terbuka"
+                list.add(
+                    ConversationItem(
+                        roomId = g.id,
+                        title = "$lockMark${g.name}",
+                        subtitle = formatLastMessage(last, defaultSub),
+                        avatarUrl = g.avatarUrl,
+                        isGroup = true,
+                        isOnline = true,
+                        targetUserId = "",
+                        unreadCount = ChatClientManager.unreadByRoom[g.id] ?: 0,
+                        lastTimestamp = last?.timestamp ?: 0L
+                    )
                 )
-            )
+            }
+
+            allContacts.forEach { u ->
+                val dmId = ChatClientManager.getDmRoomId(ChatClientManager.userId, u.userId)
+                val msgs = ChatClientManager.messagesByRoom[dmId].orEmpty()
+                if (msgs.isNotEmpty() || onlineIds.contains(u.userId)) {
+                    val last = msgs.lastOrNull()
+                    val isOnline = onlineIds.contains(u.userId)
+                    val defaultSub = if (isOnline) "● Online (${u.platform})" else "Ketuk untuk chat privat"
+                    list.add(
+                        ConversationItem(
+                            roomId = dmId,
+                            title = u.name,
+                            subtitle = formatLastMessage(last, defaultSub),
+                            avatarUrl = u.avatarUrl,
+                            isGroup = false,
+                            isOnline = isOnline,
+                            targetUserId = u.userId,
+                            unreadCount = ChatClientManager.unreadByRoom[dmId] ?: 0,
+                            lastTimestamp = last?.timestamp ?: 0L
+                        )
+                    )
+                }
+            }
+        } else {
+            val source = if (currentTab == "active") otherOnline else allContacts
+            source.forEach { u ->
+                val dmId = ChatClientManager.getDmRoomId(ChatClientManager.userId, u.userId)
+                val isOnline = onlineIds.contains(u.userId)
+                list.add(
+                    ConversationItem(
+                        roomId = dmId,
+                        title = u.name,
+                        subtitle = if (isOnline) "● Sedang Aktif (${u.platform})" else "Offline • Akun terdaftar",
+                        avatarUrl = u.avatarUrl,
+                        isGroup = false,
+                        isOnline = isOnline,
+                        targetUserId = u.userId,
+                        unreadCount = ChatClientManager.unreadByRoom[dmId] ?: 0,
+                        lastTimestamp = 0L
+                    )
+                )
+            }
         }
 
         val sorted = list.sortedWith(
-            compareByDescending<ConversationItem> { it.roomId == "general" }
-                .thenByDescending { it.lastTimestamp }
+            compareByDescending<ConversationItem> { it.lastTimestamp }
                 .thenByDescending { it.isOnline }
         ).filter {
             searchQuery.isEmpty() ||
@@ -275,7 +366,7 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
         val actions = mutableListOf<String>()
         val callbacks = mutableListOf<() -> Unit>()
 
-        if (item.isGroup && item.roomId != "general") {
+        if (item.isGroup) {
             actions.add(AppStrings.tr(this, "change_group_photo"))
             callbacks.add {
                 pendingEditGroupId = item.roomId
@@ -295,7 +386,7 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
                 .show()
         }
 
-        if (item.isGroup && item.roomId != "general") {
+        if (item.isGroup) {
             actions.add("🗑 " + AppStrings.tr(this, "delete_group_title").removeSuffix("?"))
             callbacks.add {
                 AlertDialog.Builder(this)
@@ -330,135 +421,47 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
             setOnClickListener { pickGroupPhotoLauncher.launch("image/*") }
         }
         pendingNewGroupPhotoLabel = btnPickPhoto
+
+        val rg = RadioGroup(this)
+        val rbOpen = RadioButton(this).apply {
+            text = "🌐 Terbuka (Siapa saja bisa masuk)"
+            isChecked = true
+        }
+        val rbPin = RadioButton(this).apply {
+            text = "🔒 Pakai PIN (Hanya via PIN / Undangan Admin)"
+        }
+        rg.addView(rbOpen)
+        rg.addView(rbPin)
+
+        val etPin = EditText(this).apply {
+            hint = "Masukkan PIN grup (4-8 angka)"
+            inputType = InputType.TYPE_CLASS_NUMBER
+            visibility = View.GONE
+        }
+        rg.setOnCheckedChangeListener { _, checkedId ->
+            etPin.visibility = if (checkedId == rbPin.id) View.VISIBLE else View.GONE
+        }
+
         container.addView(input)
         container.addView(btnPickPhoto)
+        container.addView(rg)
+        container.addView(etPin)
 
         AlertDialog.Builder(this)
             .setTitle(AppStrings.tr(this, "create_group_title"))
             .setView(container)
             .setPositiveButton(AppStrings.tr(this, "create")) { _, _ ->
                 val gName = input.text.toString().trim()
+                val pinVal = if (rbPin.isChecked) etPin.text.toString().trim() else ""
                 if (gName.isNotEmpty()) {
-                    ChatClientManager.createGroupManually(this, gName, pendingNewGroupAvatarUrl)
+                    if (rbPin.isChecked && pinVal.isEmpty()) {
+                        Toast.makeText(this, "Masukkan PIN grup terlebih dahulu", Toast.LENGTH_SHORT).show()
+                        return@setPositiveButton
+                    }
+                    ChatClientManager.createGroupManually(this, gName, pendingNewGroupAvatarUrl, pinVal)
                 }
             }
             .setNegativeButton(AppStrings.tr(this, "cancel"), null)
-            .show()
-    }
-
-    private fun showMainSettingsDialog() {
-        val versionName = runCatching {
-            packageManager.getPackageInfo(packageName, 0).versionName
-        }.getOrNull() ?: "1.0"
-
-        val themeLabel = if (AppStrings.isLightMode(this)) {
-            AppStrings.tr(this, "theme_light")
-        } else {
-            AppStrings.tr(this, "theme_dark")
-        }
-        val langLabel = if (AppStrings.isEnglish(this)) {
-            AppStrings.tr(this, "lang_en")
-        } else {
-            AppStrings.tr(this, "lang_id")
-        }
-
-        val items = arrayOf(
-            themeLabel,
-            langLabel,
-            AppStrings.tr(this, "wifi_settings"),
-            "ℹ Chat LAN v$versionName"
-        )
-
-        AlertDialog.Builder(this)
-            .setTitle(AppStrings.tr(this, "settings_title"))
-            .setItems(items) { _, which ->
-                when (which) {
-                    0 -> {
-                        val nextTheme = if (AppStrings.isLightMode(this)) "dark" else "light"
-                        prefs.edit().putString("theme_mode", nextTheme).apply()
-                        AppStrings.applySavedTheme(this)
-                        recreate()
-                    }
-                    1 -> {
-                        val nextLang = if (AppStrings.isEnglish(this)) "id" else "en"
-                        prefs.edit().putString("app_lang", nextLang).apply()
-                        recreate()
-                    }
-                    2 -> showWifiSettingsDialog()
-                }
-            }
-            .setNegativeButton(AppStrings.tr(this, "close"), null)
-            .show()
-    }
-
-    private fun showWifiSettingsDialog() {
-        val localIp = UdpDiscovery.getLocalWifiIpAddress()
-        val isLocked = prefs.getBoolean("is_ip_locked", false)
-        val lockedIp = prefs.getString("locked_ip", localIp) ?: localIp
-
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(48, 24, 48, 12)
-        }
-        val tvInfo = TextView(this).apply {
-            text = "IP WiFi: $localIp\nBrowser URL: ${ChatClientManager.shareWebUrl}\nMode: ${if (ChatClientManager.isHost) "Host WiFi" else "Client"}"
-            textSize = 13f
-        }
-        val etIp = EditText(this).apply {
-            setText(if (isLocked) lockedIp else localIp)
-            hint = "IP WiFi / Host"
-        }
-        container.addView(tvInfo)
-        container.addView(etIp)
-
-        val options = arrayOf(
-            "📋 Salin URL Web Browser",
-            "🔄 Refresh IP & Pindai Ulang WiFi",
-            if (isLocked) "🔓 Unlock IP (Auto)" else "🔒 Lock IP",
-            "📡 Jadikan HP Ini sebagai Host WiFi",
-            "🔗 Gabung Manual ke IP di Atas"
-        )
-
-        AlertDialog.Builder(this)
-            .setTitle("WiFi & LAN IP")
-            .setView(container)
-            .setItems(options) { _, which ->
-                when (which) {
-                    0 -> {
-                        val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-                        cm.setPrimaryClip(ClipData.newPlainText("Chat LAN URL", ChatClientManager.shareWebUrl))
-                        Toast.makeText(this, "URL disalin!", Toast.LENGTH_SHORT).show()
-                    }
-                    1 -> {
-                        ChatClientManager.isConnected = false
-                        ChatClientManager.autoConnectOrHost(this, null)
-                    }
-                    2 -> {
-                        val newLock = !isLocked
-                        val ipVal = etIp.text.toString().trim().ifEmpty { localIp }
-                        prefs.edit()
-                            .putBoolean("is_ip_locked", newLock)
-                            .putString("locked_ip", ipVal)
-                            .apply()
-                        Toast.makeText(
-                            this,
-                            if (newLock) "IP dikunci ke $ipVal" else "IP dibuka (Auto)",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                    3 -> {
-                        val ipVal = etIp.text.toString().trim().ifEmpty { localIp }
-                        ChatClientManager.startAsHost(this, ipVal)
-                    }
-                    4 -> {
-                        val ipVal = etIp.text.toString().trim()
-                        if (ipVal.isNotEmpty()) {
-                            ChatClientManager.connectToHost(this, ipVal, isHostMode = false, shareAddress = ipVal)
-                        }
-                    }
-                }
-            }
-            .setNegativeButton(AppStrings.tr(this, "close"), null)
             .show()
     }
 

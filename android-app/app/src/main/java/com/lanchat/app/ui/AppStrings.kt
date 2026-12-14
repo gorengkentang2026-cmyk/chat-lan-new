@@ -22,6 +22,19 @@ object AppStrings {
         return prefs.getString("theme_mode", "dark") == "light"
     }
 
+    fun getFontSizeMode(context: Context): String {
+        val prefs = context.getSharedPreferences("chatlan_prefs", Context.MODE_PRIVATE)
+        return prefs.getString("font_size", "normal") ?: "normal"
+    }
+
+    fun getFontSizeSp(context: Context): Float {
+        return when (getFontSizeMode(context)) {
+            "small" -> 13f
+            "large" -> 18f
+            else -> 15f
+        }
+    }
+
     fun tr(context: Context, key: String): String {
         val en = isEnglish(context)
         return when (key) {

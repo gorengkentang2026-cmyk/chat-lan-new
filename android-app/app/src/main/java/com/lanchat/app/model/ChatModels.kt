@@ -10,7 +10,10 @@ data class ChatUser(
 data class ChatGroup(
     val id: String,
     val name: String,
-    val avatarUrl: String = ""
+    val avatarUrl: String = "",
+    val adminId: String = "",
+    val hasPin: Boolean = false,
+    val members: List<String> = emptyList()
 )
 
 data class ChatMessage(

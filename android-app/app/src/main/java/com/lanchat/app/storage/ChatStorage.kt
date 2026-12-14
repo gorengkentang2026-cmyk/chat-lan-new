@@ -60,6 +60,9 @@ object ChatStorage {
                         .put("id", g.id)
                         .put("name", g.name)
                         .put("avatarUrl", g.avatarUrl)
+                        .put("adminId", g.adminId)
+                        .put("hasPin", g.hasPin)
+                        .put("members", JSONArray(g.members))
                 )
             }
             File(context.filesDir, GRP_FILE).writeText(arr.toString())
@@ -75,22 +78,24 @@ object ChatStorage {
                 val arr = JSONArray(file.readText())
                 for (i in 0 until arr.length()) {
                     val o = arr.optJSONObject(i) ?: continue
+                    val id = o.optString("id")
+                    if (id == "general") continue
+                    val mArr = o.optJSONArray("members")
+                    val mList = mutableListOf<String>()
+                    if (mArr != null) {
+                        for (j in 0 until mArr.length()) mList.add(mArr.optString(j))
+                    }
                     list.add(
                         ChatGroup(
-                            id = o.optString("id"),
+                            id = id,
                             name = o.optString("name"),
-                            avatarUrl = o.optString("avatarUrl", "")
+                            avatarUrl = o.optString("avatarUrl", ""),
+                            adminId = o.optString("adminId", ""),
+                            hasPin = o.optBoolean("hasPin", false),
+                            members = mList
                         )
                     )
                 }
-            }
-        }
-        if (list.none { it.id == "general" }) {
-            list.add(0, ChatGroup("general", "chatroomalluser"))
-        } else {
-            val idx = list.indexOfFirst { it.id == "general" }
-            if (idx >= 0 && list[idx].name == "ALL USER ROOM") {
-                list[idx] = list[idx].copy(name = "chatroomalluser")
             }
         }
         return list
