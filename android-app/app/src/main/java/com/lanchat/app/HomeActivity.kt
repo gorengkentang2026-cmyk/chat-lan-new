@@ -190,6 +190,12 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
         runOnUiThread { Toast.makeText(this, message, Toast.LENGTH_LONG).show() }
     }
 
+    override fun onNewMessage(msg: ChatMessage) {
+        if (!isForeground && msg.userId != ChatClientManager.userId && msg.type == "chat") {
+            showWindowNotification(msg)
+        }
+    }
+
     override fun onPinResult(groupId: String, ok: Boolean) {
         runOnUiThread {
             val grp = pendingPinGroup ?: ChatClientManager.groupsList.firstOrNull { it.id == groupId }
