@@ -1250,3 +1250,223 @@ html, body {
   padding: 0 4px;
   border-radius: 5px;
 }
+
+/* Brand Logo on Login */
+.brand-logo-wrap {
+  width: 68px;
+  height: 68px;
+  margin: 0 auto 12px;
+  border-radius: 50%;
+  padding: 3px;
+  background: var(--accent-grad);
+  overflow: hidden;
+  box-shadow: 0 10px 28px rgba(108, 99, 255, 0.35);
+}
+
+.brand-logo-img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.clickable-avatar {
+  cursor: pointer;
+}
+
+/* Search Bar in Sidebar */
+.search-wrap {
+  margin-bottom: 10px;
+}
+
+.search-wrap input {
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--glass-border);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-primary);
+  font-size: 13.5px;
+  outline: none;
+}
+
+.search-wrap input:focus {
+  border-color: var(--accent-2);
+}
+
+/* Unified Conversation List (WhatsApp/Android style) */
+.conversations-list {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-bottom: 64px;
+}
+
+.conv-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 11px;
+  border-radius: 15px;
+  cursor: pointer;
+  transition: background 0.15s;
+  position: relative;
+}
+
+.conv-row:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.conv-row.active {
+  background: rgba(108, 99, 255, 0.22);
+  border: 1px solid rgba(108, 99, 255, 0.38);
+}
+
+.conv-avatar-wrap {
+  position: relative;
+  width: 46px;
+  height: 46px;
+  flex-shrink: 0;
+}
+
+.conv-avatar-wrap .avatar-circle {
+  width: 46px;
+  height: 46px;
+  font-size: 18px;
+}
+
+.online-dot {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--success);
+  border: 2px solid var(--bg-deep);
+}
+
+.conv-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.conv-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+
+.conv-title {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.conv-time {
+  font-size: 11px;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.conv-bottom {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  margin-top: 3px;
+}
+
+.conv-sub {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.conv-del-btn {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  font-size: 13px;
+  opacity: 0.65;
+  padding: 2px 4px;
+}
+
+.conv-del-btn:hover {
+  opacity: 1;
+}
+
+/* Floating Action Button (+ Grup Baru) */
+.sidebar {
+  position: relative;
+}
+
+.fab-new-group {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  padding: 11px 18px;
+  border-radius: 999px;
+  border: none;
+  background: var(--accent-grad);
+  color: #fff;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 10px 26px rgba(108, 99, 255, 0.45);
+  transition: transform 0.15s;
+}
+
+.fab-new-group:hover {
+  transform: translateY(-2px);
+}
+
+/* Settings Modal Cards */
+.settings-card-inner {
+  padding: 14px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--glass-border);
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 14px;
+}
+
+.chip-toggle-btn {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--glass-border);
+  background: rgba(108, 99, 255, 0.16);
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Mobile Beranda <-> Chat Navigation */
+@media (max-width: 820px) {
+  .sidebar {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    z-index: 30;
+    border-radius: 0;
+    transform: translateX(0);
+  }
+  body.in-chat .sidebar {
+    transform: translateX(-105%);
+  }
+}

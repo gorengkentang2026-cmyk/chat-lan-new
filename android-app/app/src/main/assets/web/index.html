@@ -17,15 +17,14 @@
   <!-- Toast Notification -->
   <div id="toastBanner" class="toast-banner hidden"></div>
 
-  <!-- Join / Account Registration Modal -->
+  <!-- Modern Login / Registration Modal -->
   <div id="setupModal" class="modal-overlay active">
     <div class="glass-card setup-card">
-      <div class="brand-badge">
-        <span class="pulse-dot"></span>
-        <span>WiFi LAN • Offline Ready</span>
+      <div class="brand-logo-wrap">
+        <img src="/favicon.png" alt="Chat LAN" class="brand-logo-img" />
       </div>
       <h1 class="setup-title">Chat <span class="gradient-text">LAN</span></h1>
-      <p class="setup-subtitle">Ngobrol, kirim foto, video &amp; stiker di WiFi yang sama tanpa internet. (1 perangkat = 1 akun)</p>
+      <p class="setup-subtitle">Lengkapi profil Anda untuk mulai mengobrol di WiFi yang sama tanpa internet</p>
 
       <div class="avatar-picker-wrap">
         <label for="setupAvatarInput" class="avatar-upload-ring" title="Upload Foto Profil">
@@ -44,7 +43,7 @@
           </span>
         </label>
         <input type="file" id="setupAvatarInput" accept="image/*" hidden />
-        <span class="avatar-hint">Ketuk untuk upload foto profil</span>
+        <span class="avatar-hint">Tambah Foto Profil</span>
       </div>
 
       <div class="name-grid">
@@ -54,15 +53,15 @@
         </div>
         <div class="input-group">
           <label for="lastNameInput">Nama Belakang</label>
-          <input type="text" id="lastNameInput" placeholder="Bebas tanda baca..." maxlength="30" autocomplete="off" />
+          <input type="text" id="lastNameInput" placeholder="Opsional..." maxlength="30" autocomplete="off" />
         </div>
       </div>
 
-      <p id="accountLockNotice" class="lock-notice hidden">🔒 Akun perangkat ini sudah terdaftar (1 perangkat hanya 1 akun).</p>
+      <p id="accountLockNotice" class="lock-notice hidden">🔒 1 perangkat • 1 akun • Riwayat tersimpan</p>
 
       <button id="joinBtn" class="btn-primary">
-        <span>Masuk ke chatroomalluser</span>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <span>Lanjutkan</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
           <line x1="5" y1="12" x2="19" y2="12"/>
           <polyline points="12 5 19 12 12 19"/>
         </svg>
@@ -70,94 +69,58 @@
     </div>
   </div>
 
-  <!-- Main Chat App -->
+  <!-- Main App Shell (Mirrors Android HomeActivity + ChatActivity) -->
   <div id="appShell" class="app-shell hidden">
-    <!-- Sidebar -->
+    <!-- Left Sidebar / Beranda Daftar Obrolan -->
     <aside id="sidebar" class="sidebar glass-panel">
       <div class="sidebar-header">
         <div class="logo-row">
-          <div class="logo-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
-            </svg>
-          </div>
+          <div class="avatar-circle small clickable-avatar" id="myAvatarWrap" title="Pengaturan &amp; Akun"></div>
           <div>
             <h2>Chat LAN</h2>
-            <span id="connectionStatus" class="status-pill online">Terhubung WiFi</span>
+            <span id="connectionStatus" class="status-pill online">● Terhubung WiFi</span>
           </div>
         </div>
-        <div style="display:flex; gap:6px; align-items:center;">
-          <button id="openWebSettingsBtn" class="icon-btn subtle" title="Pengaturan (Tema &amp; Bahasa)">⚙</button>
-          <button id="closeSidebarBtn" class="icon-btn mobile-only" aria-label="Tutup">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+        <button id="openWebSettingsBtn" class="icon-btn subtle" title="Pengaturan &amp; Akun">
+          <svg viewBox="0 0 24 24" fill="currentColor">
+            <path d="M19.14,12.94c0.04,-0.3 0.06,-0.61 0.06,-0.94c0,-0.32 -0.02,-0.64 -0.07,-0.94l2.03,-1.58c0.18,-0.14 0.23,-0.41 0.12,-0.61l-1.92,-3.32c-0.12,-0.22 -0.37,-0.29 -0.59,-0.22l-2.39,0.96c-0.5,-0.38 -1.03,-0.7 -1.62,-0.94L14.4,2.81c-0.04,-0.24 -0.24,-0.41 -0.48,-0.41h-3.84c-0.24,0 -0.43,0.17 -0.47,0.41L9.25,5.35C8.66,5.59 8.12,5.92 7.63,6.29L5.24,5.33c-0.22,-0.08 -0.47,0 -0.59,0.22L2.74,8.87C2.62,9.08 2.66,9.34 2.86,9.48l2.03,1.58C4.84,11.36 4.8,11.69 4.8,12s0.02,0.64 0.07,0.94l-2.03,1.58c-0.18,0.14 -0.23,0.41 -0.12,0.61l1.92,3.32c0.12,0.22 0.37,0.29 0.59,0.22l2.39,-0.96c0.5,0.38 1.03,0.7 1.62,0.94l0.36,2.54c0.05,0.24 0.24,0.41 0.48,0.41h3.84c0.24,0 0.44,-0.17 0.47,-0.41l0.36,-2.54c0.59,-0.24 1.13,-0.56 1.62,-0.94l2.39,0.96c0.22,0.08 0.47,0 0.59,-0.22l1.92,-3.32c0.12,-0.22 0.07,-0.47 -0.12,-0.61L19.14,12.94zM12,15.6c-1.98,0 -3.6,-1.62 -3.6,-3.6s1.62,-3.6 3.6,-3.6s3.6,1.62 3.6,3.6S13.98,15.6 12,15.6z"/>
           </svg>
         </button>
       </div>
 
-      <!-- My Profile Card -->
-      <div class="my-profile-card">
-        <div class="my-profile-info">
-          <div class="avatar-circle small" id="myAvatarWrap"></div>
-          <div class="my-profile-text">
-            <div id="myDisplayName" class="my-name">User</div>
-            <div class="my-role">Browser Client • 1 Akun</div>
-          </div>
-        </div>
-        <button id="editProfileBtn" class="icon-btn subtle" title="Ganti Foto Profil">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
-            <circle cx="12" cy="13" r="4"/>
-          </svg>
-        </button>
+      <!-- Search Bar (Mirrors Android HomeActivity etSearchChat) -->
+      <div class="search-wrap">
+        <input type="text" id="searchChatInput" placeholder="🔍 Cari obrolan, grup, atau pengguna..." autocomplete="off" />
       </div>
 
-      <!-- Room URL Info moved into Account/Settings Modal -->
-      <div class="room-share-box hidden" id="sidebarUrlBox">
-        <div class="room-share-label">Alamat Server WiFi</div>
-        <div class="room-share-row">
-          <code id="serverAddressText">http://localhost:8080</code>
-          <button id="copyUrlBtn" class="copy-chip">Salin</button>
-        </div>
-      </div>
+      <!-- Unified Conversation List (chatroomalluser + Groups + Online/Known DM Users) -->
+      <div id="conversationsList" class="conversations-list"></div>
 
-      <!-- Groups Section -->
-      <div class="section-title">
-        <span>Grup Chat</span>
-        <button id="openCreateGroupBtn" class="create-group-btn" title="Buat Grup Baru">+ Buat Grup</button>
-      </div>
-      <div id="groupsList" class="groups-list"></div>
-
-      <!-- Online Users / Private Chat -->
-      <div class="section-title" style="margin-top: 14px;">
-        <span>Chat Privat (Online)</span>
-        <span id="onlineCountBadge" class="count-badge">0</span>
-      </div>
-      <div id="onlineUsersList" class="users-list"></div>
+      <!-- Floating New Group Button (Mirrors Android FAB) -->
+      <button id="openCreateGroupBtn" class="fab-new-group">+ Grup Baru</button>
     </aside>
 
-    <!-- Chat Area -->
-    <main class="chat-main glass-panel">
+    <!-- Right Chat Area (Mirrors Android ChatActivity) -->
+    <main id="chatMain" class="chat-main glass-panel">
       <header class="chat-header">
         <div class="chat-header-left">
-          <button id="openSidebarBtn" class="icon-btn mobile-only" aria-label="Menu">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/>
+          <button id="backToHomeBtn" class="icon-btn mobile-only" aria-label="Kembali">
+            <svg viewBox="0 0 24 24" fill="currentColor">
+              <path d="M15.41,7.41L14,6l-6,6 6,6 1.41,-1.41L10.83,12z"/>
             </svg>
           </button>
           <div>
             <h3 id="activeRoomTitle">chatroomalluser</h3>
-            <p id="typingIndicator" class="typing-text">Semua perangkat di WiFi ini dapat bergabung</p>
+            <p id="typingIndicator" class="typing-text">● Terhubung WiFi LAN</p>
           </div>
         </div>
         <div class="header-actions" style="display:flex; align-items:center; gap:8px;">
-          <button id="clearChatBtn" class="icon-btn subtle" title="Hapus Riwayat Chat">🧹</button>
-          <span class="wifi-badge">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/>
+          <span class="wifi-badge" id="onlineCountPill">👥 <span id="onlineCountBadge">1</span></span>
+          <button id="clearChatBtn" class="icon-btn subtle" title="Hapus Riwayat Chat">
+            <svg viewBox="0 0 24 24" fill="currentColor">
+              <path d="M12,8c1.1,0 2,-0.9 2,-2s-0.9,-2 -2,-2 -2,0.9 -2,2 0.9,2 2,2zM12,10c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2zM12,16c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2z"/>
             </svg>
-            LAN Mode
-          </span>
+          </button>
         </div>
       </header>
 
@@ -195,7 +158,7 @@
         <button type="button" id="menuPickMentionBtn" class="mention-item">@ Tag Akun</button>
       </div>
 
-      <!-- Composer -->
+      <!-- Compact Modern Composer -->
       <form id="chatForm" class="chat-composer">
         <input type="file" id="chatImageInput" accept="image/*,video/*" hidden />
         <button type="button" id="attachPlusBtn" class="composer-icon-btn" title="Lampiran">
@@ -205,9 +168,8 @@
         </button>
         <input type="text" id="messageInput" placeholder="Ketik pesan..." autocomplete="off" />
         <button type="submit" id="sendBtn" class="send-btn" title="Kirim">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <line x1="22" y1="2" x2="11" y2="13"/>
-            <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+          <svg viewBox="0 0 24 24" fill="currentColor">
+            <path d="M2.01,21L23,12 2.01,3 2,10l15,2 -15,2z"/>
           </svg>
         </button>
       </form>
@@ -218,35 +180,6 @@
   <div id="lightboxModal" class="modal-overlay hidden">
     <button id="closeLightboxBtn" class="lightbox-close">✕</button>
     <img id="lightboxImg" src="" alt="Preview" class="lightbox-img" />
-  </div>
-
-  <!-- Edit Profile Photo Modal -->
-  <div id="editProfileModal" class="modal-overlay hidden">
-    <div class="glass-card setup-card compact">
-      <h2>Foto Profil</h2>
-      <p class="setup-subtitle" style="margin-bottom: 14px;">1 perangkat = 1 akun. Anda dapat mengganti foto profil kapan saja.</p>
-      <div class="avatar-picker-wrap">
-        <label for="editAvatarInput" class="avatar-upload-ring">
-          <img id="editAvatarPreview" src="" alt="Avatar" class="hidden" />
-          <div id="editAvatarPlaceholder" class="avatar-placeholder">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
-            </svg>
-          </div>
-          <span class="avatar-cam-badge">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
-              <circle cx="12" cy="13" r="4"/>
-            </svg>
-          </span>
-        </label>
-        <input type="file" id="editAvatarInput" accept="image/*" hidden />
-      </div>
-      <div class="modal-actions">
-        <button id="cancelEditBtn" class="btn-secondary">Batal</button>
-        <button id="saveEditBtn" class="btn-primary">Simpan</button>
-      </div>
-    </div>
   </div>
 
   <!-- Create Group Modal -->
@@ -273,26 +206,62 @@
     </div>
   </div>
 
-  <!-- Web Settings & Account Modal (Theme, Language & Browser URL) -->
+  <!-- Modern Settings & Account Description Modal (Mirrors Android SettingsActivity) -->
   <div id="webSettingsModal" class="modal-overlay hidden">
-    <div class="glass-card setup-card compact">
-      <h2 id="webSettingsTitle">Pengaturan &amp; Akun</h2>
-      <div class="room-share-box" style="margin-top:14px;text-align:left;">
-        <div class="room-share-label">Alamat Web Browser</div>
-        <div class="room-share-row">
-          <code id="settingsBrowserUrl">http://localhost:8080</code>
-          <button id="settingsCopyUrlBtn" class="copy-chip">Salin</button>
+    <div class="glass-card setup-card compact" style="text-align:left;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+        <h2 id="webSettingsTitle" style="font-size:19px;">Pengaturan &amp; Akun</h2>
+        <button id="closeWebSettingsBtn" class="icon-btn subtle" style="font-size:16px;">✕</button>
+      </div>
+
+      <!-- Account Description Card -->
+      <div class="settings-card-inner">
+        <div style="display:flex;align-items:center;gap:12px;">
+          <label for="editAvatarInput" class="avatar-upload-ring" style="width:58px;height:58px;flex-shrink:0;" title="Ganti Foto Profil">
+            <img id="editAvatarPreview" src="" alt="Avatar" class="hidden" />
+            <div id="editAvatarPlaceholder" class="avatar-placeholder" style="font-size:20px;">👤</div>
+          </label>
+          <input type="file" id="editAvatarInput" accept="image/*" hidden />
+          <div style="min-width:0;flex:1;">
+            <div id="settingsAccountName" style="font-weight:700;font-size:15.5px;">User</div>
+            <div id="settingsAccountSub" style="font-size:12px;color:var(--text-secondary);">Ketuk foto untuk ubah avatar</div>
+          </div>
+        </div>
+
+        <div class="room-share-box" style="margin-top:12px;margin-bottom:0;">
+          <div class="room-share-label" id="settingsBrowserLabel">Alamat Web Browser</div>
+          <div class="room-share-row">
+            <code id="settingsBrowserUrl">http://localhost:8080</code>
+            <button id="settingsCopyUrlBtn" class="copy-chip">Salin</button>
+          </div>
         </div>
       </div>
-      <div class="input-group" style="margin-top:14px;">
-        <label id="themeSettingLabel">Tema Tampilan</label>
-        <button id="toggleThemeBtn" class="btn-secondary" style="width:100%;">🌙 Dark Mode (Klik untuk Light)</button>
+
+      <!-- Appearance & Language Card -->
+      <div class="settings-card-inner" style="margin-top:12px;">
+        <div class="settings-row">
+          <span id="themeSettingLabel">Tema Tampilan</span>
+          <button id="toggleThemeBtn" class="chip-toggle-btn">🌙 Dark</button>
+        </div>
+        <div class="settings-row" style="margin-top:10px;">
+          <span id="langSettingLabel">Bahasa</span>
+          <button id="toggleLangBtn" class="chip-toggle-btn">🌐 Indonesia</button>
+        </div>
       </div>
-      <div class="input-group">
-        <label id="langSettingLabel">Bahasa / Language</label>
-        <button id="toggleLangBtn" class="btn-secondary" style="width:100%;">🌐 Bahasa Indonesia (Klik untuk English)</button>
+
+      <!-- Collapsible Network Card -->
+      <div class="settings-card-inner" style="margin-top:12px;">
+        <div id="toggleWebNetworkBtn" class="settings-row" style="cursor:pointer;">
+          <span style="font-weight:700;" id="webNetworkTitle">Jaringan WiFi &amp; IP LAN</span>
+          <span id="webNetworkChevron" style="color:var(--accent-2);font-weight:700;">▸</span>
+        </div>
+        <div id="webNetworkBody" class="hidden" style="margin-top:10px;font-size:12.5px;color:var(--text-secondary);">
+          <div>Host: <strong id="webNetworkHost">-</strong></div>
+          <div style="margin-top:6px;">
+            <button id="reconnectWsBtn" class="btn-secondary" style="width:100%;padding:8px;">🔄 Sambung Ulang WiFi</button>
+          </div>
+        </div>
       </div>
-      <button id="closeWebSettingsBtn" class="btn-primary">Tutup</button>
     </div>
   </div>
 

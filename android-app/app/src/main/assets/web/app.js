@@ -1,39 +1,52 @@
 (() => {
-  const deviceId = localStorage.getItem('chatlan_devid') || ('dev_' + Math.random().toString(36).slice(2, 12));
-  localStorage.setItem('chatlan_devid', deviceId);
+  const safeGet = (k, def = '') => { try { return localStorage.getItem(k) ?? def; } catch { return def; } };
+  const safeSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 
-  const userId = localStorage.getItem('chatlan_uid') || ('web_' + Math.random().toString(36).slice(2, 10));
-  localStorage.setItem('chatlan_uid', userId);
+  const deviceId = safeGet('chatlan_devid') || ('dev_' + Math.random().toString(36).slice(2, 12));
+  safeSet('chatlan_devid', deviceId);
 
-  let firstName = localStorage.getItem('chatlan_fname') || '';
-  let lastName = localStorage.getItem('chatlan_lname') || '';
-  let accountRegistered = localStorage.getItem('chatlan_registered') === '1';
+  const userId = safeGet('chatlan_uid') || ('web_' + Math.random().toString(36).slice(2, 10));
+  safeSet('chatlan_uid', userId);
+
+  let firstName = safeGet('chatlan_fname');
+  let lastName = safeGet('chatlan_lname');
+  let accountRegistered = safeGet('chatlan_registered') === '1';
   let myName = (firstName + ' ' + lastName).trim();
-  let myAvatarUrl = localStorage.getItem('chatlan_avatar') || '';
+  let myAvatarUrl = safeGet('chatlan_avatar');
 
   let pendingImageUrl = '';
   let pendingVideoUrl = '';
-  let replyTarget = null; // { id, name, text }
+  let replyTarget = null;
   let ws = null;
   let typingTimer = null;
   let isTyping = false;
+  let searchQuery = '';
 
   let activeRoomId = 'general';
   let activeTargetUserId = '';
-  let groupsListData = JSON.parse(localStorage.getItem('chatlan_groups') || 'null') || [{ id: 'general', name: 'chatroomalluser' }];
+  let groupsListData = (() => {
+    try { return JSON.parse(safeGet('chatlan_groups') || 'null') || [{ id: 'general', name: 'chatroomalluser' }]; }
+    catch { return [{ id: 'general', name: 'chatroomalluser' }]; }
+  })();
   let usersListData = [];
-  const messagesByRoom = JSON.parse(localStorage.getItem('chatlan_history') || '{}');
+  let knownUsersData = (() => {
+    try { return JSON.parse(safeGet('chatlan_known_users') || '[]'); }
+    catch { return []; }
+  })();
+  const messagesByRoom = (() => {
+    try { return JSON.parse(safeGet('chatlan_history') || '{}'); }
+    catch { return {}; }
+  })();
   const unreadByRoom = {};
-
-  function saveLocalHistory() {
-    try {
-      localStorage.setItem('chatlan_history', JSON.stringify(messagesByRoom));
-      localStorage.setItem('chatlan_groups', JSON.stringify(groupsListData));
-    } catch {}
-  }
 
   const STICKERS = ['😎', '🥳', '🔥', '🚀', '❤️', '😂', '😭', '🤯', '👍', '👏', '🙌', '💯', '🤩', '😴', '🤖', '🎉'];
   const REACTION_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🔥'];
+
+  function saveLocalHistory() {
+    safeSet('chatlan_history', JSON.stringify(messagesByRoom));
+    safeSet('chatlan_groups', JSON.stringify(groupsListData));
+    safeSet('chatlan_known_users', JSON.stringify(knownUsersData));
+  }
 
   // Elements
   const toastBanner = document.getElementById('toastBanner');
@@ -47,17 +60,12 @@
   const accountLockNotice = document.getElementById('accountLockNotice');
   const joinBtn = document.getElementById('joinBtn');
 
-  const sidebar = document.getElementById('sidebar');
-  const openSidebarBtn = document.getElementById('openSidebarBtn');
-  const closeSidebarBtn = document.getElementById('closeSidebarBtn');
   const connectionStatus = document.getElementById('connectionStatus');
   const myAvatarWrap = document.getElementById('myAvatarWrap');
-  const myDisplayName = document.getElementById('myDisplayName');
-  const serverAddressText = document.getElementById('serverAddressText');
-  const copyUrlBtn = document.getElementById('copyUrlBtn');
+  const searchChatInput = document.getElementById('searchChatInput');
+  const conversationsListEl = document.getElementById('conversationsList');
   const onlineCountBadge = document.getElementById('onlineCountBadge');
-  const onlineUsersList = document.getElementById('onlineUsersList');
-  const groupsListEl = document.getElementById('groupsList');
+
   const openCreateGroupBtn = document.getElementById('openCreateGroupBtn');
   const createGroupModal = document.getElementById('createGroupModal');
   const newGroupNameInput = document.getElementById('newGroupNameInput');
@@ -66,37 +74,10 @@
   const groupAvatarPlaceholder = document.getElementById('groupAvatarPlaceholder');
   const cancelCreateGroupBtn = document.getElementById('cancelCreateGroupBtn');
   const confirmCreateGroupBtn = document.getElementById('confirmCreateGroupBtn');
+
   const activeRoomTitle = document.getElementById('activeRoomTitle');
+  const backToHomeBtn = document.getElementById('backToHomeBtn');
   const clearChatBtn = document.getElementById('clearChatBtn');
-  const openWebSettingsBtn = document.getElementById('openWebSettingsBtn');
-  const webSettingsModal = document.getElementById('webSettingsModal');
-  const toggleThemeBtn = document.getElementById('toggleThemeBtn');
-  const toggleLangBtn = document.getElementById('toggleLangBtn');
-  const closeWebSettingsBtn = document.getElementById('closeWebSettingsBtn');
-
-  let pendingGroupAvatarUrl = '';
-  let currentTheme = localStorage.getItem('chatlan_theme') || 'dark';
-  let currentLang = localStorage.getItem('chatlan_lang') || 'id';
-
-  function applyThemeAndLang() {
-    if (currentTheme === 'light') {
-      document.documentElement.setAttribute('data-theme', 'light');
-    } else {
-      document.documentElement.removeAttribute('data-theme');
-    }
-    const en = currentLang === 'en';
-    toggleThemeBtn.textContent = currentTheme === 'light'
-      ? (en ? '☀️ Light Mode (Click for Dark)' : '☀️ Light Mode (Klik untuk Dark)')
-      : (en ? '🌙 Dark Mode (Click for Light)' : '🌙 Dark Mode (Klik untuk Light)');
-    toggleLangBtn.textContent = en
-      ? '🌐 Language: English (Click for Indonesian)'
-      : '🌐 Bahasa: Indonesia (Klik untuk English)';
-    document.getElementById('webSettingsTitle').textContent = en ? 'Settings' : 'Pengaturan';
-    closeWebSettingsBtn.textContent = en ? 'Close' : 'Tutup';
-    openCreateGroupBtn.textContent = en ? '+ New Group' : '+ Buat Grup';
-    messageInput.placeholder = en ? 'Type a message, sticker, or media...' : 'Ketik pesan, stiker, atau pilih foto/video...';
-  }
-
   const messagesContainer = document.getElementById('messagesContainer');
   const typingIndicator = document.getElementById('typingIndicator');
   const chatForm = document.getElementById('chatForm');
@@ -109,8 +90,6 @@
   const chatImageInput = document.getElementById('chatImageInput');
   const stickerPanel = document.getElementById('stickerPanel');
   const mentionPopup = document.getElementById('mentionPopup');
-  const settingsBrowserUrl = document.getElementById('settingsBrowserUrl');
-  const settingsCopyUrlBtn = document.getElementById('settingsCopyUrlBtn');
 
   const replyBar = document.getElementById('replyBar');
   const replyTargetName = document.getElementById('replyTargetName');
@@ -127,18 +106,51 @@
   const lightboxImg = document.getElementById('lightboxImg');
   const closeLightboxBtn = document.getElementById('closeLightboxBtn');
 
-  const editProfileBtn = document.getElementById('editProfileBtn');
-  const editProfileModal = document.getElementById('editProfileModal');
+  const openWebSettingsBtn = document.getElementById('openWebSettingsBtn');
+  const webSettingsModal = document.getElementById('webSettingsModal');
+  const closeWebSettingsBtn = document.getElementById('closeWebSettingsBtn');
   const editAvatarInput = document.getElementById('editAvatarInput');
   const editAvatarPreview = document.getElementById('editAvatarPreview');
   const editAvatarPlaceholder = document.getElementById('editAvatarPlaceholder');
-  const cancelEditBtn = document.getElementById('cancelEditBtn');
-  const saveEditBtn = document.getElementById('saveEditBtn');
+  const settingsAccountName = document.getElementById('settingsAccountName');
+  const settingsBrowserUrl = document.getElementById('settingsBrowserUrl');
+  const settingsCopyUrlBtn = document.getElementById('settingsCopyUrlBtn');
+  const toggleThemeBtn = document.getElementById('toggleThemeBtn');
+  const toggleLangBtn = document.getElementById('toggleLangBtn');
+  const toggleWebNetworkBtn = document.getElementById('toggleWebNetworkBtn');
+  const webNetworkBody = document.getElementById('webNetworkBody');
+  const webNetworkChevron = document.getElementById('webNetworkChevron');
+  const webNetworkHost = document.getElementById('webNetworkHost');
+  const reconnectWsBtn = document.getElementById('reconnectWsBtn');
 
-  let tempEditAvatarUrl = '';
+  let pendingGroupAvatarUrl = '';
+  let currentTheme = safeGet('chatlan_theme', 'dark');
+  let currentLang = safeGet('chatlan_lang', 'id');
+
+  function applyThemeAndLang() {
+    if (currentTheme === 'light') {
+      document.documentElement.setAttribute('data-theme', 'light');
+    } else {
+      document.documentElement.removeAttribute('data-theme');
+    }
+    const en = currentLang === 'en';
+    toggleThemeBtn.textContent = currentTheme === 'light'
+      ? (en ? '☀️ Light' : '☀️ Light')
+      : (en ? '🌙 Dark' : '🌙 Dark');
+    toggleLangBtn.textContent = en ? '🌐 English' : '🌐 Indonesia';
+    document.getElementById('webSettingsTitle').textContent = en ? 'Settings & Account' : 'Pengaturan & Akun';
+    document.getElementById('settingsAccountSub').textContent = en ? 'Tap photo to change avatar' : 'Ketuk foto untuk ubah avatar';
+    document.getElementById('settingsBrowserLabel').textContent = en ? 'Web Browser Address' : 'Alamat Web Browser';
+    document.getElementById('themeSettingLabel').textContent = en ? 'Appearance' : 'Tema Tampilan';
+    document.getElementById('langSettingLabel').textContent = en ? 'Language' : 'Bahasa';
+    document.getElementById('webNetworkTitle').textContent = en ? 'WiFi & LAN IP Network' : 'Jaringan WiFi & IP LAN';
+    openCreateGroupBtn.textContent = en ? '+ New Group' : '+ Grup Baru';
+    searchChatInput.placeholder = en ? '🔍 Search chats, groups, or users...' : '🔍 Cari obrolan, grup, atau pengguna...';
+    messageInput.placeholder = en ? 'Type a message...' : 'Ketik pesan...';
+  }
   applyThemeAndLang();
 
-  // Initialize saved 1-device-1-account profile
+  // Initialize saved profile
   if (accountRegistered) {
     firstNameInput.value = firstName;
     lastNameInput.value = lastName;
@@ -151,17 +163,8 @@
     setupAvatarPreview.classList.remove('hidden');
     setupAvatarPlaceholder.classList.add('hidden');
   }
-  serverAddressText.textContent = window.location.origin;
-  if (settingsBrowserUrl) settingsBrowserUrl.textContent = window.location.origin;
-  if (settingsCopyUrlBtn) {
-    settingsCopyUrlBtn.addEventListener('click', async () => {
-      try {
-        await navigator.clipboard.writeText(window.location.origin);
-        settingsCopyUrlBtn.textContent = 'Disalin!';
-        setTimeout(() => (settingsCopyUrlBtn.textContent = 'Salin'), 1500);
-      } catch {}
-    });
-  }
+  settingsBrowserUrl.textContent = window.location.origin;
+  webNetworkHost.textContent = window.location.host;
 
   // Build Sticker Panel
   STICKERS.forEach((st) => {
@@ -181,17 +184,14 @@
     attachMenuPopup.classList.toggle('hidden');
     stickerPanel.classList.add('hidden');
   });
-
   menuPickMediaBtn.addEventListener('click', () => {
     attachMenuPopup.classList.add('hidden');
     chatImageInput.click();
   });
-
   menuPickStickerBtn.addEventListener('click', () => {
     attachMenuPopup.classList.add('hidden');
     stickerPanel.classList.toggle('hidden');
   });
-
   menuPickMentionBtn.addEventListener('click', () => {
     attachMenuPopup.classList.add('hidden');
     const val = messageInput.value;
@@ -212,11 +212,13 @@
     const preview = msg.sticker
       ? `Mengirim stiker ${msg.sticker}`
       : (msg.videoUrl ? 'Mengirim video' : (msg.imageUrl ? 'Mengirim foto' : msg.text));
-    if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
-      new Notification(`Chat LAN — ${msg.name}`, { body: preview });
-    } else if (msg.roomId !== activeRoomId) {
-      showToast(`💬 ${msg.name}: ${preview}`);
-    }
+    try {
+      if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
+        new Notification(`Chat LAN — ${msg.name}`, { body: preview });
+      } else if (msg.roomId !== activeRoomId) {
+        showToast(`💬 ${msg.name}: ${preview}`);
+      }
+    } catch {}
   }
 
   async function compressAndUploadImage(file, maxSize = 1080) {
@@ -226,31 +228,22 @@
       reader.onerror = reject;
       reader.readAsDataURL(file);
     });
-
     const img = await new Promise((resolve, reject) => {
       const i = new Image();
       i.onload = () => resolve(i);
       i.onerror = reject;
       i.src = dataUrl;
     });
-
     let { width, height } = img;
     if (width > maxSize || height > maxSize) {
-      if (width > height) {
-        height = Math.round((height * maxSize) / width);
-        width = maxSize;
-      } else {
-        width = Math.round((width * maxSize) / height);
-        height = maxSize;
-      }
+      if (width > height) { height = Math.round((height * maxSize) / width); width = maxSize; }
+      else { width = Math.round((width * maxSize) / height); height = maxSize; }
     }
-
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
     canvas.getContext('2d').drawImage(img, 0, 0, width, height);
     const compressedBase64 = canvas.toDataURL('image/jpeg', 0.82).split(',')[1];
-
     const res = await fetch('/api/upload', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -270,21 +263,32 @@
     return (await res.json()).url;
   }
 
-  function renderAvatarElement(container, name, avatarUrl) {
+  function renderAvatarElement(container, name, avatarUrl, fallbackIcon = '') {
     container.innerHTML = '';
     if (avatarUrl) {
       const img = document.createElement('img');
       img.src = avatarUrl;
       img.alt = name || 'User';
-      img.onerror = () => { container.textContent = (name || '?').charAt(0).toUpperCase(); };
+      img.onerror = () => { container.textContent = fallbackIcon || (name || '?').charAt(0).toUpperCase(); };
       container.appendChild(img);
     } else {
-      container.textContent = (name || '?').charAt(0).toUpperCase();
+      container.textContent = fallbackIcon || (name || '?').charAt(0).toUpperCase();
     }
   }
 
   function formatTime(ts) {
-    return new Date(ts || Date.now()).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+    if (!ts) return '';
+    return new Date(ts).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+  }
+
+  function formatLastMessage(msg, fallback) {
+    if (!msg) return fallback;
+    if (msg.type === 'system') return msg.text;
+    const prefix = msg.userId === userId ? 'Anda: ' : (msg.name ? `${msg.name}: ` : '');
+    if (msg.sticker) return `${prefix}Stiker ${msg.sticker}`;
+    if (msg.videoUrl) return `${prefix}🎥 Video`;
+    if (msg.imageUrl) return `${prefix}📷 Foto`;
+    return `${prefix}${msg.text}`;
   }
 
   function appendSystemMessage(text) {
@@ -429,14 +433,14 @@
     const replyBtn = document.createElement('button');
     replyBtn.type = 'button';
     replyBtn.className = 'msg-action-btn';
-    replyBtn.textContent = '↩ Balas';
+    replyBtn.textContent = currentLang === 'en' ? '↩ Reply' : '↩ Balas';
     replyBtn.addEventListener('click', () => setReplyTarget(msg));
     actionsRow.appendChild(replyBtn);
 
     const reactBtn = document.createElement('button');
     reactBtn.type = 'button';
     reactBtn.className = 'msg-action-btn';
-    reactBtn.textContent = '😊 Reaksi';
+    reactBtn.textContent = '😊';
 
     const picker = document.createElement('div');
     picker.className = 'reaction-picker hidden';
@@ -482,66 +486,141 @@
     return 'dm_' + [u1, u2].sort().join('__');
   }
 
-  function renderGroups() {
-    groupsListEl.innerHTML = '';
+  function renderConversations() {
+    const onlineIds = new Set(usersListData.map((u) => u.userId));
+    onlineCountBadge.textContent = usersListData.length;
+
+    const items = [];
     groupsListData.forEach((g) => {
+      const msgs = messagesByRoom[g.id] || [];
+      const last = msgs[msgs.length - 1];
+      const name = g.id === 'general' ? 'chatroomalluser' : g.name;
+      items.push({
+        roomId: g.id,
+        title: name,
+        subtitle: formatLastMessage(last, g.id === 'general' ? 'Grup utama semua pengguna WiFi' : 'Grup Chat'),
+        avatarUrl: g.avatarUrl || '',
+        isGroup: true,
+        isOnline: true,
+        targetUserId: '',
+        unread: unreadByRoom[g.id] || 0,
+        lastTs: last ? last.timestamp : 0
+      });
+    });
+
+    const combined = [...usersListData, ...knownUsersData].filter((u, idx, arr) =>
+      u.userId && u.userId !== userId && arr.findIndex((x) => x.userId === u.userId) === idx
+    );
+
+    combined.forEach((u) => {
+      const dmId = getDmRoomId(userId, u.userId);
+      const msgs = messagesByRoom[dmId] || [];
+      const last = msgs[msgs.length - 1];
+      const isOnline = onlineIds.has(u.userId);
+      items.push({
+        roomId: dmId,
+        title: u.name,
+        subtitle: formatLastMessage(last, isOnline ? `● Online (${u.platform})` : 'Ketuk untuk chat privat'),
+        avatarUrl: u.avatarUrl || '',
+        isGroup: false,
+        isOnline,
+        targetUserId: u.userId,
+        unread: unreadByRoom[dmId] || 0,
+        lastTs: last ? last.timestamp : 0
+      });
+    });
+
+    items.sort((a, b) => {
+      if (a.roomId === 'general') return -1;
+      if (b.roomId === 'general') return 1;
+      if (b.lastTs !== a.lastTs) return b.lastTs - a.lastTs;
+      return (b.isOnline ? 1 : 0) - (a.isOnline ? 1 : 0);
+    });
+
+    const filtered = items.filter((it) =>
+      !searchQuery ||
+      it.title.toLowerCase().includes(searchQuery) ||
+      it.subtitle.toLowerCase().includes(searchQuery)
+    );
+
+    conversationsListEl.innerHTML = '';
+    filtered.forEach((it) => {
       const row = document.createElement('div');
-      row.className = `group-row ${activeRoomId === g.id ? 'active' : ''}`;
+      row.className = `conv-row ${activeRoomId === it.roomId ? 'active' : ''}`;
 
-      const left = document.createElement('div');
-      left.style.cssText = 'display:flex;align-items:center;gap:8px;min-width:0;flex:1;';
+      const avWrap = document.createElement('div');
+      avWrap.className = 'conv-avatar-wrap';
+      const av = document.createElement('div');
+      av.className = 'avatar-circle';
+      renderAvatarElement(av, it.title, it.avatarUrl, it.isGroup ? (it.roomId === 'general' ? '🌐' : '#') : '');
+      avWrap.appendChild(av);
 
-      if (g.avatarUrl) {
-        const av = document.createElement('div');
-        av.className = 'avatar-circle small';
-        av.style.cssText = 'width:26px;height:26px;';
-        renderAvatarElement(av, g.name, g.avatarUrl);
-        left.appendChild(av);
+      if (!it.isGroup && it.isOnline) {
+        const dot = document.createElement('span');
+        dot.className = 'online-dot';
+        avWrap.appendChild(dot);
       }
 
-      const label = document.createElement('span');
-      label.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
-      label.textContent = g.avatarUrl ? g.name : `# ${g.name}`;
-      left.appendChild(label);
-      row.appendChild(left);
+      const body = document.createElement('div');
+      body.className = 'conv-body';
 
-      const right = document.createElement('div');
-      right.style.cssText = 'display:flex;align-items:center;gap:6px;';
+      const top = document.createElement('div');
+      top.className = 'conv-top';
+      const titleEl = document.createElement('div');
+      titleEl.className = 'conv-title';
+      titleEl.textContent = it.title;
+      const timeEl = document.createElement('div');
+      timeEl.className = 'conv-time';
+      timeEl.textContent = formatTime(it.lastTs);
+      top.appendChild(titleEl);
+      top.appendChild(timeEl);
 
-      const unread = unreadByRoom[g.id] || 0;
-      if (unread > 0 && activeRoomId !== g.id) {
+      const bottom = document.createElement('div');
+      bottom.className = 'conv-bottom';
+      const subEl = document.createElement('div');
+      subEl.className = 'conv-sub';
+      subEl.textContent = it.subtitle;
+      bottom.appendChild(subEl);
+
+      if (it.unread > 0 && activeRoomId !== it.roomId) {
         const badge = document.createElement('span');
         badge.className = 'unread-badge';
-        badge.textContent = unread;
-        right.appendChild(badge);
+        badge.textContent = it.unread;
+        bottom.appendChild(badge);
       }
 
-      if (g.id !== 'general') {
+      if (it.isGroup && it.roomId !== 'general') {
         const delG = document.createElement('button');
         delG.type = 'button';
+        delG.className = 'conv-del-btn';
         delG.textContent = '🗑';
         delG.title = currentLang === 'en' ? 'Delete Group' : 'Hapus Grup';
-        delG.style.cssText = 'border:none;background:transparent;cursor:pointer;font-size:12px;opacity:0.7;';
         delG.addEventListener('click', (ev) => {
           ev.stopPropagation();
           const ok = confirm(
             currentLang === 'en'
-              ? `Delete group "${g.name}" and all its messages?`
-              : `Yakin ingin menghapus grup "${g.name}" beserta riwayat chatnya?`
+              ? `Delete group "${it.title}" and all its messages?`
+              : `Yakin ingin menghapus grup "${it.title}" beserta riwayat chatnya?`
           );
           if (ok && ws && ws.readyState === WebSocket.OPEN) {
-            ws.send(JSON.stringify({ type: 'delete_group', groupId: g.id }));
+            ws.send(JSON.stringify({ type: 'delete_group', groupId: it.roomId }));
           }
         });
-        right.appendChild(delG);
+        bottom.appendChild(delG);
       }
 
-      row.appendChild(right);
+      body.appendChild(top);
+      body.appendChild(bottom);
+      row.appendChild(avWrap);
+      row.appendChild(body);
+
       row.addEventListener('click', () => {
-        switchRoom(g.id, `# ${g.name}`, 'Grup WiFi bersama', '');
-        sidebar.classList.remove('open');
+        const sub = it.isGroup ? '● Terhubung WiFi LAN' : '🔒 Chat Privat 1-on-1';
+        switchRoom(it.roomId, it.title, sub, it.targetUserId);
+        document.body.classList.add('in-chat');
       });
-      groupsListEl.appendChild(row);
+
+      conversationsListEl.appendChild(row);
     });
   }
 
@@ -558,7 +637,7 @@
       const banner = document.createElement('div');
       banner.className = 'welcome-banner';
       banner.innerHTML = `<div class="welcome-icon">${roomId.startsWith('dm_') ? '🔒' : '⚡'}</div>
-        <h4>${roomId.startsWith('dm_') ? 'Chat Privat (DM)' : title}</h4>
+        <h4>${title}</h4>
         <p>${roomId.startsWith('dm_') ? 'Pesan di sini hanya terlihat oleh Anda berdua.' : 'Kirim pesan, foto, video, atau stiker langsung lewat WiFi lokal.'}</p>`;
       messagesContainer.appendChild(banner);
     } else {
@@ -567,66 +646,16 @@
         else appendChatMessage(m);
       });
     }
-    renderGroups();
-    renderOnlineUsers(usersListData);
-  }
-
-  function renderOnlineUsers(users) {
-    usersListData = users;
-    onlineCountBadge.textContent = users.length;
-    onlineUsersList.innerHTML = '';
-    users.forEach((u) => {
-      const isMe = u.userId === userId;
-      const dmId = isMe ? '' : getDmRoomId(userId, u.userId);
-      const row = document.createElement('div');
-      row.className = `user-row ${!isMe && activeRoomId === dmId ? 'active' : ''}`;
-
-      const av = document.createElement('div');
-      av.className = 'avatar-circle small';
-      renderAvatarElement(av, u.name, u.avatarUrl);
-
-      const meta = document.createElement('div');
-      meta.className = 'user-row-meta';
-
-      const name = document.createElement('div');
-      name.className = 'user-row-name';
-      name.textContent = isMe ? `${u.name} (Anda)` : u.name;
-
-      const plat = document.createElement('div');
-      plat.className = 'user-row-platform';
-      plat.textContent = isMe
-        ? (u.platform === 'android' ? '📱 Android' : '🌐 Web Browser')
-        : (u.platform === 'android' ? '📱 Android • Ketuk untuk DM' : '🌐 Web • Ketuk untuk DM');
-
-      meta.appendChild(name);
-      meta.appendChild(plat);
-      row.appendChild(av);
-      row.appendChild(meta);
-
-      if (!isMe) {
-        const unread = unreadByRoom[dmId] || 0;
-        if (unread > 0 && activeRoomId !== dmId) {
-          const badge = document.createElement('span');
-          badge.className = 'unread-badge';
-          badge.textContent = unread;
-          row.appendChild(badge);
-        }
-        row.addEventListener('click', () => {
-          switchRoom(dmId, `🔒 ${u.name}`, 'Chat Privat 1-on-1', u.userId);
-          sidebar.classList.remove('open');
-        });
-      }
-
-      onlineUsersList.appendChild(row);
-    });
+    renderConversations();
   }
 
   function connectWebSocket() {
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    if (ws) { try { ws.close(); } catch {} }
     ws = new WebSocket(`${proto}//${window.location.host}/ws`);
 
     ws.onopen = () => {
-      connectionStatus.textContent = 'Terhubung WiFi';
+      connectionStatus.textContent = '● Terhubung WiFi';
       connectionStatus.className = 'status-pill online';
       ws.send(JSON.stringify({
         type: 'join',
@@ -654,30 +683,40 @@
           if (data.groups && data.groups.length > 0) {
             groupsListData = data.groups;
           }
-          saveLocalHistory();
           usersListData = data.users || [];
+          usersListData.forEach((u) => {
+            const idx = knownUsersData.findIndex((k) => k.userId === u.userId);
+            if (idx >= 0) knownUsersData[idx] = u; else knownUsersData.push(u);
+          });
+          saveLocalHistory();
           switchRoom(
             activeRoomId,
             activeRoomId === 'general' ? 'chatroomalluser' : activeRoomTitle.textContent,
-            activeRoomId.startsWith('dm_') ? 'Chat Privat 1-on-1' : 'Semua perangkat di WiFi ini dapat bergabung',
+            activeRoomId.startsWith('dm_') ? '🔒 Chat Privat 1-on-1' : '● Terhubung WiFi LAN',
             activeTargetUserId
           );
         } else if (data.type === 'groups') {
           groupsListData = data.groups || [];
           saveLocalHistory();
-          renderGroups();
+          renderConversations();
         } else if (data.type === 'delete_group') {
           const gId = data.groupId;
           groupsListData = groupsListData.filter((g) => g.id !== gId);
           delete messagesByRoom[gId];
           saveLocalHistory();
           if (activeRoomId === gId) {
-            switchRoom('general', 'chatroomalluser', 'Semua perangkat di WiFi ini dapat bergabung', '');
+            switchRoom('general', 'chatroomalluser', '● Terhubung WiFi LAN', '');
           } else {
-            renderGroups();
+            renderConversations();
           }
         } else if (data.type === 'users') {
-          renderOnlineUsers(data.users || []);
+          usersListData = data.users || [];
+          usersListData.forEach((u) => {
+            const idx = knownUsersData.findIndex((k) => k.userId === u.userId);
+            if (idx >= 0) knownUsersData[idx] = u; else knownUsersData.push(u);
+          });
+          saveLocalHistory();
+          renderConversations();
         } else if (data.type === 'chat') {
           const rId = data.roomId || 'general';
           if (!messagesByRoom[rId]) messagesByRoom[rId] = [];
@@ -689,9 +728,8 @@
             appendChatMessage(data);
           } else {
             unreadByRoom[rId] = (unreadByRoom[rId] || 0) + 1;
-            renderGroups();
-            renderOnlineUsers(usersListData);
           }
+          renderConversations();
           notifyNewMessage(data);
         } else if (data.type === 'delete_message') {
           const rId = data.roomId || 'general';
@@ -701,6 +739,7 @@
           }
           const el = messagesContainer.querySelector(`[data-msg-id="${data.messageId}"]`);
           if (el) el.remove();
+          renderConversations();
         } else if (data.type === 'react_message') {
           const rId = data.roomId || 'general';
           const targetMsg = (messagesByRoom[rId] || []).find((m) => m.id === data.messageId);
@@ -721,7 +760,7 @@
           if (data.userId !== userId && rId === activeRoomId) {
             typingIndicator.textContent = data.isTyping
               ? `${data.name} sedang mengetik...`
-              : (activeRoomId.startsWith('dm_') ? 'Chat Privat 1-on-1' : 'Semua perangkat di WiFi ini dapat bergabung');
+              : (activeRoomId.startsWith('dm_') ? '🔒 Chat Privat 1-on-1' : '● Terhubung WiFi LAN');
           }
         }
       } catch (e) {
@@ -742,7 +781,7 @@
     try {
       const url = await compressAndUploadImage(file, 400);
       myAvatarUrl = url;
-      localStorage.setItem('chatlan_avatar', url);
+      safeSet('chatlan_avatar', url);
       setupAvatarPreview.src = url;
       setupAvatarPreview.classList.remove('hidden');
       setupAvatarPlaceholder.classList.add('hidden');
@@ -763,11 +802,9 @@
     firstName = fn;
     lastName = ln;
     myName = (fn + ' ' + ln).trim();
-    try {
-      localStorage.setItem('chatlan_fname', firstName);
-      localStorage.setItem('chatlan_lname', lastName);
-      localStorage.setItem('chatlan_registered', '1');
-    } catch {}
+    safeSet('chatlan_fname', firstName);
+    safeSet('chatlan_lname', lastName);
+    safeSet('chatlan_registered', '1');
 
     try {
       if ('Notification' in window && Notification.permission === 'default') {
@@ -775,25 +812,30 @@
       }
     } catch {}
 
-    myDisplayName.textContent = myName;
+    settingsAccountName.textContent = myName;
     renderAvatarElement(myAvatarWrap, myName, myAvatarUrl);
     setupModal.classList.add('hidden');
     appShell.classList.remove('hidden');
+    renderConversations();
     connectWebSocket();
   }
 
   joinBtn.addEventListener('click', enterRoom);
-  firstNameInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') enterRoom();
-  });
-  lastNameInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') enterRoom();
-  });
+  firstNameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') enterRoom(); });
+  lastNameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') enterRoom(); });
 
-  // Jika sudah pernah daftar, langsung masuk ke beranda chat tanpa login ulang
   if (accountRegistered && myName) {
     enterRoom();
   }
+
+  searchChatInput.addEventListener('input', (e) => {
+    searchQuery = e.target.value.trim().toLowerCase();
+    renderConversations();
+  });
+
+  backToHomeBtn.addEventListener('click', () => {
+    document.body.classList.remove('in-chat');
+  });
 
   chatImageInput.addEventListener('change', async (e) => {
     const file = e.target.files[0];
@@ -920,7 +962,7 @@
     }
   });
 
-  // Create Group Modal + Group Photo Upload
+  // Create Group Modal
   openCreateGroupBtn.addEventListener('click', () => {
     newGroupNameInput.value = '';
     pendingGroupAvatarUrl = '';
@@ -968,73 +1010,76 @@
     }
   });
 
-  // Web Settings (Dark/Light + EN/ID)
-  openWebSettingsBtn.addEventListener('click', () => webSettingsModal.classList.remove('hidden'));
-  closeWebSettingsBtn.addEventListener('click', () => webSettingsModal.classList.add('hidden'));
-  toggleThemeBtn.addEventListener('click', () => {
-    currentTheme = currentTheme === 'light' ? 'dark' : 'light';
-    localStorage.setItem('chatlan_theme', currentTheme);
-    applyThemeAndLang();
-  });
-  toggleLangBtn.addEventListener('click', () => {
-    currentLang = currentLang === 'en' ? 'id' : 'en';
-    localStorage.setItem('chatlan_lang', currentLang);
-    applyThemeAndLang();
-    renderGroups();
-  });
-
-  // Edit Profile Photo Modal (1 account per device, photo editable)
-  editProfileBtn.addEventListener('click', () => {
-    tempEditAvatarUrl = myAvatarUrl;
-    if (tempEditAvatarUrl) {
-      editAvatarPreview.src = tempEditAvatarUrl;
+  // Settings & Account Description Modal
+  function openSettingsModal() {
+    settingsAccountName.textContent = myName;
+    if (myAvatarUrl) {
+      editAvatarPreview.src = myAvatarUrl;
       editAvatarPreview.classList.remove('hidden');
       editAvatarPlaceholder.classList.add('hidden');
     } else {
       editAvatarPreview.classList.add('hidden');
       editAvatarPlaceholder.classList.remove('hidden');
     }
-    editProfileModal.classList.remove('hidden');
-  });
+    webSettingsModal.classList.remove('hidden');
+  }
+
+  openWebSettingsBtn.addEventListener('click', openSettingsModal);
+  myAvatarWrap.addEventListener('click', openSettingsModal);
+  closeWebSettingsBtn.addEventListener('click', () => webSettingsModal.classList.add('hidden'));
 
   editAvatarInput.addEventListener('change', async (e) => {
     const file = e.target.files[0];
     if (!file) return;
     try {
-      tempEditAvatarUrl = await compressAndUploadImage(file, 400);
-      editAvatarPreview.src = tempEditAvatarUrl;
+      myAvatarUrl = await compressAndUploadImage(file, 400);
+      safeSet('chatlan_avatar', myAvatarUrl);
+      editAvatarPreview.src = myAvatarUrl;
       editAvatarPreview.classList.remove('hidden');
       editAvatarPlaceholder.classList.add('hidden');
+      renderAvatarElement(myAvatarWrap, myName, myAvatarUrl);
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'update_profile', userId, name: myName, avatarUrl: myAvatarUrl }));
+      }
+      showToast('Foto profil diperbarui');
     } catch {
       alert('Gagal upload foto profil.');
     }
   });
 
-  cancelEditBtn.addEventListener('click', () => editProfileModal.classList.add('hidden'));
-  saveEditBtn.addEventListener('click', () => {
-    myAvatarUrl = tempEditAvatarUrl;
-    localStorage.setItem('chatlan_avatar', myAvatarUrl);
-    renderAvatarElement(myAvatarWrap, myName, myAvatarUrl);
-    if (ws && ws.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify({ type: 'update_profile', userId, name: myName, avatarUrl: myAvatarUrl }));
-    }
-    editProfileModal.classList.add('hidden');
+  settingsCopyUrlBtn.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.origin);
+      settingsCopyUrlBtn.textContent = currentLang === 'en' ? 'Copied!' : 'Disalin!';
+      setTimeout(() => (settingsCopyUrlBtn.textContent = currentLang === 'en' ? 'Copy' : 'Salin'), 1500);
+    } catch {}
   });
 
-  openSidebarBtn.addEventListener('click', () => sidebar.classList.add('open'));
-  closeSidebarBtn.addEventListener('click', () => sidebar.classList.remove('open'));
+  toggleThemeBtn.addEventListener('click', () => {
+    currentTheme = currentTheme === 'light' ? 'dark' : 'light';
+    safeSet('chatlan_theme', currentTheme);
+    applyThemeAndLang();
+  });
+
+  toggleLangBtn.addEventListener('click', () => {
+    currentLang = currentLang === 'en' ? 'id' : 'en';
+    safeSet('chatlan_lang', currentLang);
+    applyThemeAndLang();
+    renderConversations();
+  });
+
+  toggleWebNetworkBtn.addEventListener('click', () => {
+    const isHidden = webNetworkBody.classList.toggle('hidden');
+    webNetworkChevron.textContent = isHidden ? '▸' : '▾';
+  });
+
+  reconnectWsBtn.addEventListener('click', () => {
+    connectWebSocket();
+    showToast('Menyambung ulang...');
+  });
+
   closeLightboxBtn.addEventListener('click', () => lightboxModal.classList.add('hidden'));
   lightboxModal.addEventListener('click', (e) => {
     if (e.target === lightboxModal) lightboxModal.classList.add('hidden');
-  });
-
-  copyUrlBtn.addEventListener('click', async () => {
-    try {
-      await navigator.clipboard.writeText(window.location.origin);
-      copyUrlBtn.textContent = 'Disalin!';
-      setTimeout(() => (copyUrlBtn.textContent = 'Salin'), 1500);
-    } catch {
-      copyUrlBtn.textContent = 'Salin manual';
-    }
   });
 })();
