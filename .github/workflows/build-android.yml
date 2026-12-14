@@ -1,0 +1,45 @@
+name: Build Chat LAN APK
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build Chat LAN APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Ensure Keystore Alias is Set
+        working-directory: android-app/app
+        run: |
+          openssl pkcs12 -in chatlan.p12 -passin pass:chatlan_release_key -nodes -out temp_key.pem
+          openssl pkcs12 -export -in temp_key.pem -out chatlan.p12 -name chatlan -passout pass:chatlan_release_key
+          rm -f temp_key.pem
+
+      - name: Build Updatable Release APK
+        working-directory: android-app
+        run: gradle assembleRelease --no-daemon
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ChatLAN-APK-v1.0.${{ github.run_number }}
+          path: android-app/app/build/outputs/apk/release/app-release.apk
