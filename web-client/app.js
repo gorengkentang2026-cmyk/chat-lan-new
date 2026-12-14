@@ -20,7 +20,7 @@
 
   let activeRoomId = 'general';
   let activeTargetUserId = '';
-  let groupsListData = JSON.parse(localStorage.getItem('chatlan_groups') || 'null') || [{ id: 'general', name: 'ALL USER ROOM' }];
+  let groupsListData = JSON.parse(localStorage.getItem('chatlan_groups') || 'null') || [{ id: 'general', name: 'chatroomalluser' }];
   let usersListData = [];
   const messagesByRoom = JSON.parse(localStorage.getItem('chatlan_history') || '{}');
   const unreadByRoom = {};
@@ -96,7 +96,6 @@
     openCreateGroupBtn.textContent = en ? '+ New Group' : '+ Buat Grup';
     messageInput.placeholder = en ? 'Type a message, sticker, or media...' : 'Ketik pesan, stiker, atau pilih foto/video...';
   }
-  applyThemeAndLang();
 
   const messagesContainer = document.getElementById('messagesContainer');
   const typingIndicator = document.getElementById('typingIndicator');
@@ -137,6 +136,7 @@
   const saveEditBtn = document.getElementById('saveEditBtn');
 
   let tempEditAvatarUrl = '';
+  applyThemeAndLang();
 
   // Initialize saved 1-device-1-account profile
   if (accountRegistered) {
@@ -658,7 +658,7 @@
           usersListData = data.users || [];
           switchRoom(
             activeRoomId,
-            activeRoomId === 'general' ? 'ALL USER ROOM' : activeRoomTitle.textContent,
+            activeRoomId === 'general' ? 'chatroomalluser' : activeRoomTitle.textContent,
             activeRoomId.startsWith('dm_') ? 'Chat Privat 1-on-1' : 'Semua perangkat di WiFi ini dapat bergabung',
             activeTargetUserId
           );
@@ -672,7 +672,7 @@
           delete messagesByRoom[gId];
           saveLocalHistory();
           if (activeRoomId === gId) {
-            switchRoom('general', 'ALL USER ROOM', 'Semua perangkat di WiFi ini dapat bergabung', '');
+            switchRoom('general', 'chatroomalluser', 'Semua perangkat di WiFi ini dapat bergabung', '');
           } else {
             renderGroups();
           }

@@ -86,7 +86,12 @@ object ChatStorage {
             }
         }
         if (list.none { it.id == "general" }) {
-            list.add(0, ChatGroup("general", "ALL USER ROOM"))
+            list.add(0, ChatGroup("general", "chatroomalluser"))
+        } else {
+            val idx = list.indexOfFirst { it.id == "general" }
+            if (idx >= 0 && list[idx].name == "ALL USER ROOM") {
+                list[idx] = list[idx].copy(name = "chatroomalluser")
+            }
         }
         return list
     }

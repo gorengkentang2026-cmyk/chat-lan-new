@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.net.Uri
 import android.os.Bundle
+import android.view.View
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -86,7 +87,13 @@ class SettingsActivity : AppCompatActivity() {
             recreate()
         }
 
-        // WiFi & IP
+        // WiFi & IP (Buka / Tutup)
+        binding.btnToggleNetworkSection.setOnClickListener {
+            val isOpen = binding.layoutNetworkBody.visibility == View.VISIBLE
+            binding.layoutNetworkBody.visibility = if (isOpen) View.GONE else View.VISIBLE
+            binding.tvNetworkChevron.text = if (isOpen) "▸" else "▾"
+        }
+
         val localIp = UdpDiscovery.getLocalWifiIpAddress()
         val isLocked = prefs.getBoolean("is_ip_locked", false)
         val lockedIp = prefs.getString("locked_ip", localIp) ?: localIp

@@ -102,7 +102,7 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
         binding.etMessage.hint = AppStrings.tr(this, "type_msg_hint")
 
         roomId = intent.getStringExtra("room_id") ?: "general"
-        roomTitle = intent.getStringExtra("room_title") ?: "ALL USER ROOM"
+        roomTitle = intent.getStringExtra("room_title") ?: "chatroomalluser"
         targetUserId = intent.getStringExtra("target_user_id") ?: ""
 
         ChatClientManager.activeChatRoomId = roomId

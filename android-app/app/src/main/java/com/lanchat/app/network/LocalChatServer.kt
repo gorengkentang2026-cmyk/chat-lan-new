@@ -33,7 +33,7 @@ class LocalChatServer(
     private val messageHistory = CopyOnWriteArrayList<JSONObject>()
     private val deviceAccounts = ConcurrentHashMap<String, String>() // deviceId -> userId
     private val groups = CopyOnWriteArrayList<JSONObject>().apply {
-        add(JSONObject().put("id", "general").put("name", "ALL USER ROOM"))
+        add(JSONObject().put("id", "general").put("name", "chatroomalluser"))
     }
     private val uploadsDir = File(context.cacheDir, "chatlan_uploads").apply { mkdirs() }
     private val serverHistoryFile = File(context.filesDir, "server_history.json")
@@ -336,7 +336,7 @@ class LocalChatServer(
                 }
                 sendText(session, historyObj.toString())
 
-                broadcastSystem("${session.name} bergabung ke ALL USER ROOM")
+                broadcastSystem("${session.name} bergabung ke chatroomalluser")
                 broadcastUsers()
             }
             "create_group" -> {

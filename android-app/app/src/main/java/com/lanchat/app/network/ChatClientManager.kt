@@ -128,7 +128,7 @@ object ChatClientManager {
 
         val svcIntent = Intent(appCtx, ChatHostService::class.java).apply {
             action = ChatHostService.ACTION_START
-            putExtra(ChatHostService.EXTRA_ROOM_NAME, "ALL USER ROOM ($displayName)")
+            putExtra(ChatHostService.EXTRA_ROOM_NAME, "chatroomalluser ($displayName)")
             putExtra(ChatHostService.EXTRA_PORT, port)
         }
         ContextCompat.startForegroundService(appCtx, svcIntent)

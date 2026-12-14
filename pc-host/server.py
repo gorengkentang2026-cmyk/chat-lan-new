@@ -27,7 +27,7 @@ clients_lock = threading.Lock()
 clients = []  # list of dicts: {conn, userId, deviceId, name, avatarUrl, platform}
 history = []
 device_accounts = {}  # deviceId -> userId
-groups = [{"id": "general", "name": "ALL USER ROOM"}]
+groups = [{"id": "general", "name": "chatroomalluser"}]
 
 
 def get_local_ip():
@@ -234,7 +234,7 @@ def handle_client(conn):
                                 "users": build_users_list(),
                             }).encode("utf-8"),
                         )
-                        broadcast_json({"type": "system", "text": f"{session['name']} bergabung ke ALL USER ROOM"})
+                        broadcast_json({"type": "system", "text": f"{session['name']} bergabung ke chatroomalluser"})
                         broadcast_json({"type": "users", "users": build_users_list()})
                     elif mtype == "create_group":
                         gname = data.get("name", "").strip()
