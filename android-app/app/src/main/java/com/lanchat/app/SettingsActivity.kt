@@ -216,8 +216,8 @@ class SettingsActivity : AppCompatActivity() {
 
     private fun confirmSettingChange(
         message: String,
-        onConfirm: () -> Unit,
-        onCancel: () -> Unit = {}
+        onCancel: () -> Unit = {},
+        onConfirm: () -> Unit
     ) {
         val en = AppStrings.isEnglish(this)
         AlertDialog.Builder(this)
