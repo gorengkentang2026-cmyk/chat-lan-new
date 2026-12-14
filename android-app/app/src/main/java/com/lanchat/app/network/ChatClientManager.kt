@@ -31,7 +31,8 @@ object ChatClientManager {
     var shareIp: String = "127.0.0.1"
     var port: Int = 8080
     var isHost: Boolean = false
-    var isConnected: Boolean = false
+    @Volatile var isConnected: Boolean = false
+    @Volatile var isConnecting: Boolean = false
     var activeChatRoomId: String? = null
 
     val onlineUsers = mutableListOf<ChatUser>()
@@ -88,7 +89,7 @@ object ChatClientManager {
     }
 
     fun autoConnectOrHost(context: Context, lockedIp: String? = null) {
-        if (isConnected) return
+        if (isConnected || isConnecting) return
         val appCtx = context.applicationContext
         val prefs = appCtx.getSharedPreferences("chatlan_prefs", Context.MODE_PRIVATE)
 
@@ -99,23 +100,22 @@ object ChatClientManager {
 
         notifyStatus("Mencari perangkat di WiFi...")
         scanJob?.cancel()
-        var found = false
+        val found = java.util.concurrent.atomic.AtomicBoolean(false)
         scanJob = UdpDiscovery.scanRooms(appCtx, scope, port) { room ->
-            if (!found && !isConnected) {
-                found = true
+            if (found.compareAndSet(false, true) && !isConnected && !isConnecting) {
+                isConnecting = true
                 prefs.edit()
                     .putString("last_mode", "client")
                     .putString("last_host_ip", room.ipAddress)
                     .apply()
                 scope.launch {
-                    connectToHost(appCtx, room.ipAddress, isHostMode = false, shareAddress = room.ipAddress)
+                    connectToHost(appCtx, room.ipAddress, isHostMode = false, shareAddress = room.ipAddress, force = true)
                 }
             }
         }
 
-        // After scan finishes, if no host was found on WiFi, start as Host automatically
         scanJob?.invokeOnCompletion {
-            if (!found && !isConnected) {
+            if (!found.get() && !isConnected && !isConnecting) {
                 scope.launch {
                     startAsHost(appCtx)
                 }
@@ -141,11 +141,13 @@ object ChatClientManager {
 
         scope.launch {
             delay(350)
-            connectToHost(appCtx, "127.0.0.1", isHostMode = true, shareAddress = localIp)
+            connectToHost(appCtx, "127.0.0.1", isHostMode = true, shareAddress = localIp, force = true)
         }
     }
 
-    fun connectToHost(context: Context, targetIp: String, isHostMode: Boolean, shareAddress: String) {
+    fun connectToHost(context: Context, targetIp: String, isHostMode: Boolean, shareAddress: String, force: Boolean = false) {
+        if (!force && (isConnected || isConnecting)) return
+        isConnecting = true
         val appCtx = context.applicationContext
         hostIp = targetIp
         isHost = isHostMode
@@ -158,6 +160,7 @@ object ChatClientManager {
             host = hostIp,
             port = port,
             onConnected = {
+                isConnecting = false
                 isConnected = true
                 scope.launch {
                     notifyStatus(if (isHost) "● Online (Host WiFi)" else "● Terhubung ke WiFi")
@@ -185,6 +188,7 @@ object ChatClientManager {
                 scope.launch { handleServerMessage(appCtx, raw) }
             },
             onDisconnected = {
+                isConnecting = false
                 isConnected = false
                 scope.launch {
                     notifyStatus("Menyambungkan ulang WiFi...")
@@ -212,6 +216,7 @@ object ChatClientManager {
 
     fun sendChatMessage(context: Context, msg: ChatMessage, targetUserId: String) {
         val list = messagesByRoom.getOrPut(msg.roomId) { mutableListOf() }
+        if (list.any { it.id == msg.id }) return
         val pendingMsg = msg.copy(status = "pending")
         list.add(pendingMsg)
         ChatStorage.saveMessages(context.applicationContext, messagesByRoom)
@@ -370,6 +375,16 @@ object ChatClientManager {
     fun clearRoomHistory(context: Context, roomId: String) {
         messagesByRoom.remove(roomId)
         unreadByRoom[roomId] = 0
+        ChatStorage.saveMessages(context.applicationContext, messagesByRoom)
+        listeners.forEach { it.onStateUpdated() }
+    }
+
+    fun deleteContact(context: Context, targetUserId: String) {
+        knownUsers.removeAll { it.userId == targetUserId }
+        val dmId = getDmRoomId(userId, targetUserId)
+        messagesByRoom.remove(dmId)
+        unreadByRoom.remove(dmId)
+        ChatStorage.overwriteKnownUsers(context.applicationContext, knownUsers)
         ChatStorage.saveMessages(context.applicationContext, messagesByRoom)
         listeners.forEach { it.onStateUpdated() }
     }

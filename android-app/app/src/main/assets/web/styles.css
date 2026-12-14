@@ -810,14 +810,14 @@ html, body {
 }
 
 .msg-time {
-  font-size: 10.5px;
+  font-size: 10px;
   opacity: 0.78;
   margin-top: 5px;
   text-align: right;
   display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 4px;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
 }
 
 .msg-tick {

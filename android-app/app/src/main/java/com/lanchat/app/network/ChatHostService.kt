@@ -51,17 +51,19 @@ class ChatHostService : Service() {
         )
 
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
+            .setSmallIcon(com.lanchat.app.R.mipmap.ic_launcher)
             .setContentTitle("Chat LAN Host Aktif")
-            .setContentText("Server WiFi berjalan di latar belakang • ${UdpDiscovery.getLocalWifiIpAddress()}:$port")
+            .setContentText("Server WiFi aktif • ${UdpDiscovery.getLocalWifiIpAddress()}:$port")
             .setOngoing(true)
             .setContentIntent(pi)
             .build()
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIF_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-        } else {
-            startForeground(NOTIF_ID, notification)
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(NOTIF_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            } else {
+                startForeground(NOTIF_ID, notification)
+            }
         }
 
         acquireWifiLock()

@@ -157,7 +157,7 @@
     } else {
       document.documentElement.removeAttribute('data-theme');
     }
-    const fontPx = currentFontSize === 'small' ? '13px' : (currentFontSize === 'large' ? '17.5px' : '14.5px');
+    const fontPx = currentFontSize === 'small' ? '11px' : (currentFontSize === 'large' ? '17.5px' : '14px');
     document.documentElement.style.setProperty('--msg-font-size', fontPx);
 
     const bubbleMap = {
@@ -724,6 +724,28 @@
           }
         });
         bottom.appendChild(delG);
+      } else if (it.targetUserId) {
+        const delC = document.createElement('button');
+        delC.type = 'button';
+        delC.className = 'conv-del-btn';
+        delC.textContent = '🗑';
+        delC.title = en ? 'Delete Contact' : 'Hapus Kontak';
+        delC.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          const ok = confirm(
+            en
+              ? `Delete contact "${it.rawName}" and its chat history?`
+              : `Yakin ingin menghapus kontak "${it.rawName}" beserta riwayat chatnya?`
+          );
+          if (ok) {
+            knownUsersData = knownUsersData.filter((u) => u.userId !== it.targetUserId);
+            delete messagesByRoom[it.roomId];
+            saveLocalHistory();
+            if (activeRoomId === it.roomId) switchRoom('', '', '', '');
+            else renderConversations();
+          }
+        });
+        bottom.appendChild(delC);
       }
 
       body.appendChild(top);

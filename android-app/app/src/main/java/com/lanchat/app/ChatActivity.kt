@@ -97,7 +97,6 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        AppStrings.applySavedTheme(this)
         super.onCreate(savedInstanceState)
         binding = ActivityChatBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -237,7 +236,7 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
     }
 
     private fun refreshMessages() {
-        val list = ChatClientManager.messagesByRoom[roomId].orEmpty()
+        val list = ChatClientManager.messagesByRoom[roomId].orEmpty().toList()
         chatAdapter.setMessages(list)
         if (list.isNotEmpty()) {
             binding.rvMessages.scrollToPosition(list.size - 1)

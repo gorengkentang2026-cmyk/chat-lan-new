@@ -102,6 +102,22 @@ object ChatStorage {
     }
 
     @Synchronized
+    fun overwriteKnownUsers(context: Context, users: List<ChatUser>) {
+        runCatching {
+            val arr = JSONArray()
+            users.forEach { u ->
+                arr.put(JSONObject().apply {
+                    put("userId", u.userId)
+                    put("name", u.name)
+                    put("avatarUrl", u.avatarUrl)
+                    put("platform", u.platform)
+                })
+            }
+            File(context.filesDir, USR_FILE).writeText(arr.toString())
+        }
+    }
+
+    @Synchronized
     fun saveKnownUsers(context: Context, users: List<ChatUser>) {
         runCatching {
             val existing = loadKnownUsers(context).associateBy { it.userId }.toMutableMap()

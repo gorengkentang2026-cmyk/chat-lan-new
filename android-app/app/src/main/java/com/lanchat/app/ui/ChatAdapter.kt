@@ -89,6 +89,7 @@ class ChatAdapter(
                 ivPhoto = holder.ivPhoto,
                 tvVideoBadge = holder.tvVideoBadge,
                 tvTime = holder.tvTime,
+                tvTick = holder.tvTick,
                 tvReactions = holder.tvReactions,
                 ivAvatar = holder.ivAvatar,
                 bubbleContainer = holder.bubbleContainer
@@ -104,6 +105,7 @@ class ChatAdapter(
                 ivPhoto = holder.ivPhoto,
                 tvVideoBadge = holder.tvVideoBadge,
                 tvTime = holder.tvTime,
+                tvTick = null,
                 tvReactions = holder.tvReactions,
                 ivAvatar = holder.ivAvatar,
                 bubbleContainer = holder.bubbleContainer
@@ -122,6 +124,7 @@ class ChatAdapter(
         ivPhoto: ImageView,
         tvVideoBadge: TextView,
         tvTime: TextView,
+        tvTick: TextView?,
         tvReactions: TextView,
         ivAvatar: ImageView,
         bubbleContainer: View
@@ -150,28 +153,16 @@ class ChatAdapter(
         tvText.visibility = if (msg.text.isNotBlank()) View.VISIBLE else View.GONE
         tvText.textSize = AppStrings.getFontSizeSp(tvText.context)
         tvText.text = formatMentions(msg.text)
-        val timeStr = timeFormat.format(Date(msg.timestamp))
-        if (tvSender == null) {
+        tvTime.text = timeFormat.format(Date(msg.timestamp))
+        if (tvSender == null && tvTick != null) {
             val isRead = msg.status == "read" || msg.readBy.isNotEmpty()
             val isPending = msg.status == "pending"
-            val tickText = when {
-                isPending -> " 🕒"
-                isRead -> " ✓✓"
-                else -> " ✓✓"
-            }
-            val fullTime = "$timeStr$tickText"
-            val sp = SpannableString(fullTime)
+            tvTick.text = if (isPending) "🕒" else "✓✓"
             if (!isPending && isRead) {
-                sp.setSpan(
-                    ForegroundColorSpan(Color.parseColor("#22C55E")),
-                    timeStr.length,
-                    fullTime.length,
-                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-                )
+                tvTick.setTextColor(Color.parseColor("#22C55E"))
+            } else {
+                tvTick.setTextColor(tvTime.currentTextColor)
             }
-            tvTime.text = sp
-        } else {
-            tvTime.text = timeStr
         }
         ImageUploader.loadInto(scope, serverBaseUrl, msg.avatarUrl, ivAvatar)
 
@@ -257,6 +248,7 @@ class ChatAdapter(
         val ivPhoto: ImageView = v.findViewById(R.id.ivPhoto)
         val tvVideoBadge: TextView = v.findViewById(R.id.tvVideoBadge)
         val tvTime: TextView = v.findViewById(R.id.tvTime)
+        val tvTick: TextView = v.findViewById(R.id.tvTick)
         val tvReactions: TextView = v.findViewById(R.id.tvReactions)
         val ivAvatar: ImageView = v.findViewById(R.id.ivAvatar)
     }

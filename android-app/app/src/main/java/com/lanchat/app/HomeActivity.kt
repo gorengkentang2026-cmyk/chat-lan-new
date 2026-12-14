@@ -101,7 +101,6 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        AppStrings.applySavedTheme(this)
         super.onCreate(savedInstanceState)
         binding = ActivityHomeBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -400,6 +399,18 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
                     .setMessage(AppStrings.tr(this, "delete_group_msg"))
                     .setPositiveButton(AppStrings.tr(this, "delete")) { _, _ ->
                         ChatClientManager.deleteGroup(this, item.roomId)
+                    }
+                    .setNegativeButton(AppStrings.tr(this, "cancel"), null)
+                    .show()
+            }
+        } else if (item.targetUserId.isNotEmpty()) {
+            actions.add("🗑 Hapus Kontak")
+            callbacks.add {
+                AlertDialog.Builder(this)
+                    .setTitle("Hapus Kontak?")
+                    .setMessage("Yakin ingin menghapus kontak \"${item.title}\" beserta riwayat chatnya?")
+                    .setPositiveButton(AppStrings.tr(this, "delete")) { _, _ ->
+                        ChatClientManager.deleteContact(this, item.targetUserId)
                     }
                     .setNegativeButton(AppStrings.tr(this, "cancel"), null)
                     .show()
