@@ -54,17 +54,15 @@
                     android:textSize="12sp" />
             </LinearLayout>
 
-            <TextView
+            <ImageButton
                 android:id="@+id/btnWifiSettings"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:background="@drawable/bg_input_field"
-                android:paddingHorizontal="12dp"
-                android:paddingVertical="7dp"
-                android:text="⚙ WiFi"
-                android:textColor="@color/text_primary"
-                android:textSize="12.5sp"
-                android:textStyle="bold" />
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Pengaturan"
+                android:padding="7dp"
+                android:src="@drawable/ic_settings"
+                app:tint="@color/text_primary" />
         </LinearLayout>
 
         <!-- Search & Quick Filter Bar -->

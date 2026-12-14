@@ -6,29 +6,31 @@
     android:background="@color/bg_deep"
     android:orientation="vertical">
 
-    <!-- Top Header -->
+    <!-- Modern Top Header -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@color/bg_card"
+        android:elevation="2dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingHorizontal="12dp"
+        android:paddingHorizontal="10dp"
         android:paddingVertical="10dp">
 
         <ImageButton
             android:id="@+id/btnBack"
-            android:layout_width="36dp"
-            android:layout_height="36dp"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="Kembali"
-            android:src="@android:drawable/ic_menu_revert"
+            android:padding="6dp"
+            android:src="@drawable/ic_arrow_back"
             app:tint="@color/text_primary" />
 
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
+            android:layout_marginStart="6dp"
             android:layout_weight="1"
             android:orientation="vertical">
 
@@ -36,90 +38,47 @@
                 android:id="@+id/tvRoomTitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
                 android:text="ALL USER ROOM"
                 android:textColor="@color/text_primary"
-                android:textSize="15.5sp"
+                android:textSize="16.5sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/tvSubtitleInfo"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Menghubungkan..."
+                android:text="● Terhubung WiFi"
                 android:textColor="@color/accent_cyan"
                 android:textSize="11.5sp" />
         </LinearLayout>
-
-        <TextView
-            android:id="@+id/btnGroupsDm"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginEnd="6dp"
-            android:background="@drawable/bg_input_field"
-            android:paddingHorizontal="10dp"
-            android:paddingVertical="6dp"
-            android:text="💬 Grup/DM"
-            android:textColor="@color/accent_cyan"
-            android:textSize="12sp"
-            android:textStyle="bold" />
 
         <TextView
             android:id="@+id/btnOnlineUsers"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:background="@drawable/bg_pill_wifi"
-            android:paddingHorizontal="10dp"
-            android:paddingVertical="6dp"
+            android:paddingHorizontal="11dp"
+            android:paddingVertical="5dp"
             android:text="👥 1"
-            android:textColor="#86EFAC"
+            android:textColor="@color/success_green"
             android:textSize="12sp"
             android:textStyle="bold" />
 
         <ImageButton
-            android:id="@+id/btnEditProfile"
-            android:layout_width="36dp"
-            android:layout_height="36dp"
+            android:id="@+id/btnChatMenu"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
             android:layout_marginStart="4dp"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="Foto Profil"
-            android:src="@android:drawable/ic_menu_camera"
+            android:contentDescription="Menu"
+            android:padding="8dp"
+            android:src="@drawable/ic_more_vert"
             app:tint="@color/text_primary" />
     </LinearLayout>
 
-    <!-- Web URL Share Strip -->
-    <LinearLayout
-        android:id="@+id/webShareBanner"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="#111A30"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingHorizontal="14dp"
-        android:paddingVertical="7dp">
-
-        <TextView
-            android:id="@+id/tvWebUrl"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="Browser: http://192.168.1.10:8080"
-            android:textColor="@color/text_secondary"
-            android:textSize="11.5sp" />
-
-        <TextView
-            android:id="@+id/btnCopyWebUrl"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:background="@drawable/bg_system_msg"
-            android:paddingHorizontal="10dp"
-            android:paddingVertical="4dp"
-            android:text="Salin"
-            android:textColor="@color/accent_cyan"
-            android:textSize="11sp"
-            android:textStyle="bold" />
-    </LinearLayout>
-
-    <!-- Messages RecyclerView -->
+    <!-- Spacious Messages Area -->
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/rvMessages"
         android:layout_width="match_parent"
@@ -134,7 +93,7 @@
         android:id="@+id/replyBar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="#161D33"
+        android:background="@color/bg_surface"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingHorizontal="14dp"
@@ -216,68 +175,49 @@
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- Message Composer -->
+    <!-- Compact Modern Composer -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@color/bg_card"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:padding="8dp">
+        android:paddingHorizontal="10dp"
+        android:paddingVertical="8dp">
 
         <ImageButton
-            android:id="@+id/btnAttachPhoto"
+            android:id="@+id/btnAttachPlus"
             android:layout_width="42dp"
             android:layout_height="42dp"
             android:background="@drawable/bg_input_field"
-            android:contentDescription="Foto atau Video"
-            android:src="@android:drawable/ic_menu_gallery"
+            android:contentDescription="Lampiran"
+            android:padding="9dp"
+            android:src="@drawable/ic_attach_plus"
             app:tint="@color/accent_cyan" />
-
-        <TextView
-            android:id="@+id/btnSticker"
-            android:layout_width="42dp"
-            android:layout_height="42dp"
-            android:layout_marginStart="6dp"
-            android:background="@drawable/bg_input_field"
-            android:gravity="center"
-            android:text="😊"
-            android:textSize="20sp" />
-
-        <TextView
-            android:id="@+id/btnMention"
-            android:layout_width="40dp"
-            android:layout_height="42dp"
-            android:layout_marginStart="6dp"
-            android:background="@drawable/bg_input_field"
-            android:gravity="center"
-            android:text="&#64;"
-            android:textColor="@color/accent_cyan"
-            android:textSize="18sp"
-            android:textStyle="bold" />
 
         <EditText
             android:id="@+id/etMessage"
             android:layout_width="0dp"
-            android:layout_height="42dp"
-            android:layout_marginHorizontal="6dp"
+            android:layout_height="44dp"
+            android:layout_marginHorizontal="8dp"
             android:layout_weight="1"
             android:background="@drawable/bg_input_field"
             android:hint="Ketik pesan..."
             android:inputType="textCapSentences|textMultiLine"
             android:maxLines="4"
-            android:paddingHorizontal="12dp"
+            android:paddingHorizontal="16dp"
             android:textColor="@color/text_primary"
             android:textColorHint="@color/text_muted"
-            android:textSize="14sp" />
+            android:textSize="14.5sp" />
 
         <ImageButton
             android:id="@+id/btnSend"
-            android:layout_width="42dp"
-            android:layout_height="42dp"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
             android:background="@drawable/bg_gradient_btn"
             android:contentDescription="Kirim"
-            android:src="@android:drawable/ic_menu_send"
+            android:padding="10dp"
+            android:src="@drawable/ic_send_modern"
             app:tint="#FFFFFF" />
     </LinearLayout>
 </LinearLayout>

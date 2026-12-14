@@ -102,11 +102,16 @@
   const typingIndicator = document.getElementById('typingIndicator');
   const chatForm = document.getElementById('chatForm');
   const messageInput = document.getElementById('messageInput');
-  const attachImageBtn = document.getElementById('attachImageBtn');
+  const attachPlusBtn = document.getElementById('attachPlusBtn');
+  const attachMenuPopup = document.getElementById('attachMenuPopup');
+  const menuPickMediaBtn = document.getElementById('menuPickMediaBtn');
+  const menuPickStickerBtn = document.getElementById('menuPickStickerBtn');
+  const menuPickMentionBtn = document.getElementById('menuPickMentionBtn');
   const chatImageInput = document.getElementById('chatImageInput');
-  const stickerBtn = document.getElementById('stickerBtn');
   const stickerPanel = document.getElementById('stickerPanel');
   const mentionPopup = document.getElementById('mentionPopup');
+  const settingsBrowserUrl = document.getElementById('settingsBrowserUrl');
+  const settingsCopyUrlBtn = document.getElementById('settingsCopyUrlBtn');
 
   const replyBar = document.getElementById('replyBar');
   const replyTargetName = document.getElementById('replyTargetName');
@@ -147,6 +152,16 @@
     setupAvatarPlaceholder.classList.add('hidden');
   }
   serverAddressText.textContent = window.location.origin;
+  if (settingsBrowserUrl) settingsBrowserUrl.textContent = window.location.origin;
+  if (settingsCopyUrlBtn) {
+    settingsCopyUrlBtn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(window.location.origin);
+        settingsCopyUrlBtn.textContent = 'Disalin!';
+        setTimeout(() => (settingsCopyUrlBtn.textContent = 'Salin'), 1500);
+      } catch {}
+    });
+  }
 
   // Build Sticker Panel
   STICKERS.forEach((st) => {
@@ -162,8 +177,27 @@
     stickerPanel.appendChild(btn);
   });
 
-  stickerBtn.addEventListener('click', () => {
+  attachPlusBtn.addEventListener('click', () => {
+    attachMenuPopup.classList.toggle('hidden');
+    stickerPanel.classList.add('hidden');
+  });
+
+  menuPickMediaBtn.addEventListener('click', () => {
+    attachMenuPopup.classList.add('hidden');
+    chatImageInput.click();
+  });
+
+  menuPickStickerBtn.addEventListener('click', () => {
+    attachMenuPopup.classList.add('hidden');
     stickerPanel.classList.toggle('hidden');
+  });
+
+  menuPickMentionBtn.addEventListener('click', () => {
+    attachMenuPopup.classList.add('hidden');
+    const val = messageInput.value;
+    messageInput.value = (val && !val.endsWith(' ')) ? `${val} @` : `${val}@`;
+    messageInput.focus();
+    messageInput.dispatchEvent(new Event('input'));
   });
 
   function showToast(text) {
@@ -722,18 +756,24 @@
     const ln = lastNameInput.value.trim();
     if (!fn) {
       firstNameInput.focus();
+      firstNameInput.style.borderColor = '#ff4d6d';
+      showToast('Masukkan Nama Depan terlebih dahulu');
       return;
     }
     firstName = fn;
     lastName = ln;
     myName = (fn + ' ' + ln).trim();
-    localStorage.setItem('chatlan_fname', firstName);
-    localStorage.setItem('chatlan_lname', lastName);
-    localStorage.setItem('chatlan_registered', '1');
+    try {
+      localStorage.setItem('chatlan_fname', firstName);
+      localStorage.setItem('chatlan_lname', lastName);
+      localStorage.setItem('chatlan_registered', '1');
+    } catch {}
 
-    if ('Notification' in window && Notification.permission === 'default') {
-      Notification.requestPermission();
-    }
+    try {
+      if ('Notification' in window && Notification.permission === 'default') {
+        Notification.requestPermission().catch(() => {});
+      }
+    } catch {}
 
     myDisplayName.textContent = myName;
     renderAvatarElement(myAvatarWrap, myName, myAvatarUrl);
@@ -743,6 +783,9 @@
   }
 
   joinBtn.addEventListener('click', enterRoom);
+  firstNameInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') enterRoom();
+  });
   lastNameInput.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') enterRoom();
   });
@@ -752,7 +795,6 @@
     enterRoom();
   }
 
-  attachImageBtn.addEventListener('click', () => chatImageInput.click());
   chatImageInput.addEventListener('change', async (e) => {
     const file = e.target.files[0];
     if (!file) return;

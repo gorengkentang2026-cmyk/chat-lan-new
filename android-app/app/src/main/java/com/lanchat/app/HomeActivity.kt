@@ -105,7 +105,6 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
 
         binding.etSearchChat.hint = AppStrings.tr(this, "search_hint")
         binding.fabNewGroup.text = AppStrings.tr(this, "new_group_btn")
-        binding.btnWifiSettings.text = AppStrings.tr(this, "settings_btn")
 
         val uid = prefs.getString("user_id", "") ?: ""
         val devId = prefs.getString("device_id", uid) ?: uid
@@ -148,7 +147,9 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
         })
 
         binding.fabNewGroup.setOnClickListener { showCreateGroupDialog() }
-        binding.btnWifiSettings.setOnClickListener { showMainSettingsDialog() }
+        binding.btnWifiSettings.setOnClickListener {
+            startActivity(Intent(this, SettingsActivity::class.java))
+        }
 
         rebuildConversations()
 
@@ -161,6 +162,11 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
         super.onResume()
         isForeground = true
         ChatClientManager.activeChatRoomId = null
+        binding.etSearchChat.hint = AppStrings.tr(this, "search_hint")
+        binding.fabNewGroup.text = AppStrings.tr(this, "new_group_btn")
+        if (ChatClientManager.avatarUriString.isNotBlank()) {
+            runCatching { binding.ivMyAvatar.setImageURI(Uri.parse(ChatClientManager.avatarUriString)) }
+        }
         rebuildConversations()
     }
 

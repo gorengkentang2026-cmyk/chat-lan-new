@@ -111,15 +111,7 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
 
         binding.tvRoomTitle.text = roomTitle
         binding.tvSubtitleInfo.text = if (roomId.startsWith("dm_")) "🔒 Chat Privat 1-on-1" else "● Terhubung WiFi LAN"
-        binding.tvWebUrl.text = "Browser: ${ChatClientManager.shareWebUrl}"
-        binding.btnGroupsDm.visibility = View.GONE
         binding.btnOnlineUsers.text = "👥 ${ChatClientManager.onlineUsers.size}"
-
-        binding.btnCopyWebUrl.setOnClickListener {
-            val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-            cm.setPrimaryClip(ClipData.newPlainText("Chat LAN URL", ChatClientManager.shareWebUrl))
-            Toast.makeText(this, "Alamat disalin!", Toast.LENGTH_SHORT).show()
-        }
 
         chatAdapter = ChatAdapter(
             myUserId = ChatClientManager.userId,
@@ -135,9 +127,7 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
         binding.rvMessages.adapter = chatAdapter
 
         binding.btnBack.setOnClickListener { finish() }
-        binding.btnAttachPhoto.setOnClickListener { showMediaPickerChoice() }
-        binding.btnSticker.setOnClickListener { showStickerPickerDialog() }
-        binding.btnMention.setOnClickListener { showMentionPickerDialog(removeTrailingAt = false) }
+        binding.btnAttachPlus.setOnClickListener { showAttachmentMenu() }
         binding.etMessage.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
@@ -159,9 +149,7 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
             binding.replyBar.visibility = View.GONE
         }
         binding.btnSend.setOnClickListener { sendMessage() }
-        binding.btnEditProfile.visibility = View.VISIBLE
-        binding.btnEditProfile.setImageResource(android.R.drawable.ic_menu_more)
-        binding.btnEditProfile.setOnClickListener { showChatMenuDialog() }
+        binding.btnChatMenu.setOnClickListener { showChatMenuDialog() }
         binding.btnOnlineUsers.visibility = View.VISIBLE
 
         refreshMessages()
@@ -208,13 +196,23 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
         }
     }
 
-    private fun showMediaPickerChoice() {
-        val opts = arrayOf("📷 Kirim Foto", "🎥 Kirim Video")
+    private fun showAttachmentMenu() {
+        val en = AppStrings.isEnglish(this)
+        val opts = arrayOf(
+            if (en) "📷 Send Photo" else "📷 Kirim Foto",
+            if (en) "🎥 Send Video" else "🎥 Kirim Video",
+            if (en) "😊 Send Sticker" else "😊 Kirim Stiker",
+            if (en) "@ Tag User" else "@ Tag Akun"
+        )
         AlertDialog.Builder(this)
-            .setTitle("Pilih Media")
+            .setTitle(if (en) "Attach" else "Kirim Lampiran")
             .setItems(opts) { _, which ->
-                if (which == 0) pickChatPhotoLauncher.launch("image/*")
-                else pickChatVideoLauncher.launch("video/*")
+                when (which) {
+                    0 -> pickChatPhotoLauncher.launch("image/*")
+                    1 -> pickChatVideoLauncher.launch("video/*")
+                    2 -> showStickerPickerDialog()
+                    3 -> showMentionPickerDialog(removeTrailingAt = false)
+                }
             }
             .show()
     }
