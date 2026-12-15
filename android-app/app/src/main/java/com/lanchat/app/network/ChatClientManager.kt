@@ -20,6 +20,9 @@ object ChatClientManager {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var wsClient: WebSocketClient? = null
     private var scanJob: Job? = null
+    private var peerBeaconJob: Job? = null
+    private var peerListenerJob: Job? = null
+    val peerIpByUserId = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     var userId: String = ""
     var deviceId: String = ""
@@ -86,6 +89,39 @@ object ChatClientManager {
         }
         if (knownUsers.isEmpty()) {
             knownUsers.addAll(ChatStorage.loadKnownUsers(context))
+        }
+
+        startPeerSync(context.applicationContext)
+    }
+
+    private fun startPeerSync(appCtx: Context) {
+        if (peerBeaconJob?.isActive != true) {
+            peerBeaconJob = UdpDiscovery.startPeerBeacon(
+                scope = scope,
+                userIdProvider = { userId },
+                nameProvider = { displayName },
+                avatarProvider = { uploadedAvatarUrl },
+                port = port
+            )
+        }
+        if (peerListenerJob?.isActive != true) {
+            peerListenerJob = UdpDiscovery.startPeerListener(appCtx, scope) { uid, name, avatarUrl, ip, _ ->
+                if (uid == userId || uid.isBlank()) return@startPeerListener
+                peerIpByUserId[uid] = ip
+                val u = ChatUser(userId = uid, name = name, avatarUrl = avatarUrl, platform = "android")
+                val oIdx = onlineUsers.indexOfFirst { it.userId == uid }
+                if (oIdx >= 0) onlineUsers[oIdx] = u else onlineUsers.add(u)
+                val kIdx = knownUsers.indexOfFirst { it.userId == uid }
+                if (kIdx >= 0) knownUsers[kIdx] = u else knownUsers.add(u)
+                ChatStorage.saveKnownUsers(appCtx, knownUsers)
+                scope.launch { listeners.forEach { it.onStateUpdated() } }
+            }
+        }
+    }
+
+    fun onIncomingP2pMessage(context: Context, json: JSONObject) {
+        scope.launch {
+            handleServerMessage(context.applicationContext, json.toString())
         }
     }
 
@@ -247,6 +283,31 @@ object ChatClientManager {
         }.toString()
         if (isConnected) {
             sendRawJson(payload)
+        }
+
+        // Direct P2P delivery to peer IP so DM works even if Host changed or in background
+        val peerIp = if (targetUserId.isNotBlank()) peerIpByUserId[targetUserId] else null
+        if (!peerIp.isNullOrBlank()) {
+            scope.launch(Dispatchers.IO) {
+                runCatching {
+                    val conn = (java.net.URL("http://$peerIp:$port/api/p2p-msg").openConnection() as java.net.HttpURLConnection).apply {
+                        requestMethod = "POST"
+                        doOutput = true
+                        connectTimeout = 4000
+                        readTimeout = 4000
+                        setRequestProperty("Content-Type", "application/json")
+                    }
+                    conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                    if (conn.responseCode in 200..299) {
+                        val idx = list.indexOfFirst { it.id == msg.id }
+                        if (idx >= 0 && list[idx].status == "pending") {
+                            list[idx] = list[idx].copy(status = "sent")
+                            ChatStorage.saveMessages(context.applicationContext, messagesByRoom)
+                            scope.launch { listeners.forEach { it.onStateUpdated() } }
+                        }
+                    }
+                }
+            }
         }
     }
 

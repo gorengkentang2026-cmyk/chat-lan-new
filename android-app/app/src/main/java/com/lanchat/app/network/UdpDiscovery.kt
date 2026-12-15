@@ -27,7 +27,9 @@ import java.net.URL
 
 object UdpDiscovery {
     const val DISCOVERY_PORT = 8888
+    const val PEER_BEACON_PORT = 8889
     private const val MAGIC_PREFIX = "LANCHAT_HOST|"
+    private const val PEER_PREFIX = "CHATLAN_PEER|"
     private const val QUERY_MSG = "LANCHAT_DISCOVER"
 
     fun getLocalWifiIpAddress(): String {
@@ -240,5 +242,73 @@ object UdpDiscovery {
                 }
             }
         }.awaitAll()
+    }
+
+    fun startPeerBeacon(
+        scope: CoroutineScope,
+        userIdProvider: () -> String,
+        nameProvider: () -> String,
+        avatarProvider: () -> String,
+        port: Int = 8080
+    ): Job {
+        return scope.launch(Dispatchers.IO) {
+            var socket: DatagramSocket? = null
+            try {
+                socket = DatagramSocket().apply { broadcast = true }
+                while (isActive) {
+                    val uid = userIdProvider()
+                    val uname = nameProvider().replace("|", " ")
+                    val uav = avatarProvider().replace("|", "")
+                    if (uid.isNotBlank() && uname.isNotBlank()) {
+                        val payload = "$PEER_PREFIX$uid|$uname|$uav|$port".toByteArray(Charsets.UTF_8)
+                        for (bAddr in getBroadcastAddresses()) {
+                            runCatching {
+                                socket.send(DatagramPacket(payload, payload.size, bAddr, PEER_BEACON_PORT))
+                            }
+                        }
+                    }
+                    delay(4000)
+                }
+            } catch (_: Exception) {
+            } finally {
+                socket?.close()
+            }
+        }
+    }
+
+    fun startPeerListener(
+        context: Context,
+        scope: CoroutineScope,
+        onPeerSeen: (userId: String, name: String, avatarUrl: String, ip: String, port: Int) -> Unit
+    ): Job {
+        return scope.launch(Dispatchers.IO) {
+            val lock = acquireMulticastLock(context)
+            var socket: DatagramSocket? = null
+            try {
+                socket = DatagramSocket(null).apply {
+                    reuseAddress = true
+                    broadcast = true
+                    bind(InetSocketAddress(PEER_BEACON_PORT))
+                }
+                val buf = ByteArray(2048)
+                while (isActive) {
+                    val packet = DatagramPacket(buf, buf.size)
+                    socket.receive(packet)
+                    val text = String(packet.data, 0, packet.length, Charsets.UTF_8).trim()
+                    if (text.startsWith(PEER_PREFIX)) {
+                        val parts = text.removePrefix(PEER_PREFIX).split("|")
+                        if (parts.size >= 4) {
+                            val ip = packet.address.hostAddress ?: continue
+                            val port = parts[3].toIntOrNull() ?: 8080
+                            onPeerSeen(parts[0], parts[1], parts[2], ip, port)
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+            } finally {
+                socket?.close()
+                runCatching { if (lock?.isHeld == true) lock.release() }
+            }
+        }
     }
 }

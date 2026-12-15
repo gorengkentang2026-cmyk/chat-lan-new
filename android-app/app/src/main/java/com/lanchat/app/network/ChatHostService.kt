@@ -10,6 +10,7 @@ import android.content.pm.ServiceInfo
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import com.lanchat.app.HomeActivity
 import kotlinx.coroutines.CoroutineScope
@@ -21,6 +22,7 @@ class ChatHostService : Service() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var wifiLock: WifiManager.WifiLock? = null
+    private var wakeLock: PowerManager.WakeLock? = null
 
     companion object {
         const val ACTION_START = "com.lanchat.app.START_HOST"
@@ -87,6 +89,14 @@ class ChatHostService : Service() {
                 }
             }
             if (wifiLock?.isHeld == false) wifiLock?.acquire()
+
+            val pm = applicationContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
+            if (wakeLock == null) {
+                wakeLock = pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "chatlan:host_wakelock")?.apply {
+                    setReferenceCounted(false)
+                }
+            }
+            if (wakeLock?.isHeld == false) wakeLock?.acquire()
         }
     }
 
@@ -100,6 +110,7 @@ class ChatHostService : Service() {
     override fun onDestroy() {
         super.onDestroy()
         runCatching { if (wifiLock?.isHeld == true) wifiLock?.release() }
+        runCatching { if (wakeLock?.isHeld == true) wakeLock?.release() }
         ServerHolder.stopServer()
         serviceScope.cancel()
     }

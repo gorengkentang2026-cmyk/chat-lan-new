@@ -67,7 +67,14 @@ class SettingsActivity : AppCompatActivity() {
         binding.btnCopyBrowserUrl.setOnClickListener {
             val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
             cm.setPrimaryClip(ClipData.newPlainText("Chat LAN URL", ChatClientManager.shareWebUrl))
-            Toast.makeText(this, "Alamat Browser disalin!", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, AppStrings.tr(this, "copied_toast"), Toast.LENGTH_SHORT).show()
+        }
+
+        binding.tvAccountCode.text = ChatClientManager.userId
+        binding.btnCopyAccountCode.setOnClickListener {
+            val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText("Chat LAN Code", ChatClientManager.userId))
+            Toast.makeText(this, AppStrings.tr(this, "copied_toast"), Toast.LENGTH_SHORT).show()
         }
 
         // Collapsible Appearance & Guide Sections
@@ -357,13 +364,27 @@ class SettingsActivity : AppCompatActivity() {
         val en = AppStrings.isEnglish(this)
         binding.tvSettingsHeader.text = if (en) "Settings & Account" else "Pengaturan & Akun"
         binding.tvAccountSub.text = if (en) "Tap photo to change avatar" else "Ketuk foto untuk ubah avatar"
+        binding.btnEditName.text = if (en) "✏ Edit Name" else "✏ Ubah Nama"
         binding.tvBrowserLabel.text = if (en) "Web Browser Address" else "Alamat Web Browser"
         binding.btnCopyBrowserUrl.text = if (en) "Copy" else "Salin"
-        binding.tvAppearanceSection.text = if (en) "Appearance & Language" else "Tampilan & Bahasa"
+        binding.tvAccountCodeLabel.text = if (en) "My Account Code (for Adding Contact)" else "Kode Akun Saya (untuk Tambah Kontak)"
+        binding.btnCopyAccountCode.text = if (en) "Copy Code" else "Salin Kode"
+        binding.tvAppearanceSection.text = if (en) "Appearance, Language & Font" else "Tampilan, Bahasa & Font"
         binding.tvDarkModeLabel.text = if (en) "Dark Mode" else "Mode Gelap (Dark Mode)"
         binding.tvLanguageLabel.text = if (en) "Language" else "Bahasa"
+        binding.tvFontSizeLabel.text = if (en) "Font Size" else "Ukuran Font"
+        binding.tvBubbleColorLabel.text = if (en) "Chat Bubble Color" else "Warna Gelembung Chat"
+        binding.btnFontSmall.text = AppStrings.tr(this, "font_small")
+        binding.btnFontNormal.text = AppStrings.tr(this, "font_normal")
+        binding.btnFontLarge.text = AppStrings.tr(this, "font_large")
+        binding.btnBubbleDefault.text = AppStrings.tr(this, "bubble_default")
+        binding.btnBubbleGreen.text = AppStrings.tr(this, "bubble_green")
+        binding.btnBubblePurple.text = AppStrings.tr(this, "bubble_purple")
+        binding.btnBubblePeach.text = AppStrings.tr(this, "bubble_peach")
         binding.tvNetworkSection.text = if (en) "WiFi & LAN IP Network" else "Jaringan WiFi & IP LAN"
         binding.btnBecomeHost.text = if (en) "Set as WiFi Host" else "Jadi Host WiFi"
         binding.btnConnectIp.text = if (en) "Join This IP" else "Gabung IP Ini"
+        binding.tvGuideSection.text = if (en) "📖 Usage Guide (Android, Browser & PC)" else "📖 Panduan Penggunaan (Android, Browser & PC)"
+        binding.tvSecurityLabel.text = if (en) "🔒 App PIN Lock" else "🔒 Kunci PIN Aplikasi"
     }
 }

@@ -329,17 +329,17 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
         val actions = mutableListOf<String>()
         val callbacks = mutableListOf<() -> Unit>()
 
-        actions.add("✏ Ubah Nama Grup")
+        actions.add(AppStrings.tr(this, "rename_group_action"))
         callbacks.add { showRenameGroupDialog() }
 
         actions.add(AppStrings.tr(this, "change_group_photo"))
         callbacks.add { pickGroupAvatarLauncher.launch("image/*") }
 
         if (isAdmin) {
-            actions.add("➕ Undang Anggota (Admin)")
+            actions.add(AppStrings.tr(this, "invite_member_action"))
             callbacks.add { showAdminInviteDialog() }
 
-            actions.add("👑 Jadikan User Lain Admin")
+            actions.add(AppStrings.tr(this, "promote_admin_action"))
             callbacks.add { showPromoteAdminDialog() }
         }
 
@@ -466,7 +466,7 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
         val options = mutableListOf(
             AppStrings.tr(this, "react_action"),
             AppStrings.tr(this, "reply_action"),
-            "📋 Salin Pesan"
+            AppStrings.tr(this, "copy_action")
         )
         if (msg.userId == ChatClientManager.userId) {
             options.add(AppStrings.tr(this, "delete_action"))

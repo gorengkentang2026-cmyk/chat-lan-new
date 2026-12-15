@@ -126,6 +126,8 @@
   const editWebNameBtn = document.getElementById('editWebNameBtn');
   const settingsBrowserUrl = document.getElementById('settingsBrowserUrl');
   const settingsCopyUrlBtn = document.getElementById('settingsCopyUrlBtn');
+  const settingsAccountCode = document.getElementById('settingsAccountCode');
+  const settingsCopyCodeBtn = document.getElementById('settingsCopyCodeBtn');
   const toggleWebAppearanceBtn = document.getElementById('toggleWebAppearanceBtn');
   const webAppearanceBody = document.getElementById('webAppearanceBody');
   const webAppearanceChevron = document.getElementById('webAppearanceChevron');
@@ -188,6 +190,13 @@
     document.getElementById('webSettingsTitle').textContent = en ? 'Settings & Account' : 'Pengaturan & Akun';
     document.getElementById('settingsAccountSub').textContent = en ? 'Tap photo to change avatar' : 'Ketuk foto untuk ubah avatar';
     document.getElementById('settingsBrowserLabel').textContent = en ? 'Web Browser Address' : 'Alamat Web Browser';
+    document.getElementById('settingsCodeLabel').textContent = en ? 'My Account Code (for Adding Contact)' : 'Kode Akun Saya (untuk Tambah Kontak)';
+    settingsCopyUrlBtn.textContent = en ? 'Copy' : 'Salin';
+    settingsCopyCodeBtn.textContent = en ? 'Copy Code' : 'Salin Kode';
+    editWebNameBtn.textContent = en ? '✏ Edit Name' : '✏ Ubah Nama';
+    document.getElementById('webAppearanceTitle').textContent = en ? 'Appearance, Language & Font' : 'Tampilan, Bahasa & Font';
+    document.getElementById('webGuideTitle').textContent = en ? '📖 Usage Guide' : '📖 Panduan Penggunaan';
+    document.getElementById('webSecurityTitle').textContent = en ? '🔒 App PIN Lock' : '🔒 Kunci PIN Aplikasi';
     document.getElementById('themeSettingLabel').textContent = en ? 'Appearance' : 'Tema Tampilan';
     document.getElementById('langSettingLabel').textContent = en ? 'Language' : 'Bahasa';
     document.getElementById('webNetworkTitle').textContent = en ? 'WiFi & LAN IP Network' : 'Jaringan WiFi & IP LAN';
@@ -216,6 +225,14 @@
     setupAvatarPlaceholder.classList.add('hidden');
   }
   settingsBrowserUrl.textContent = window.location.origin;
+  settingsAccountCode.textContent = userId;
+  settingsCopyCodeBtn.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(userId);
+      settingsCopyCodeBtn.textContent = currentLang === 'en' ? 'Copied!' : 'Disalin!';
+      setTimeout(() => (settingsCopyCodeBtn.textContent = currentLang === 'en' ? 'Copy Code' : 'Salin Kode'), 1500);
+    } catch {}
+  });
   webNetworkHost.textContent = window.location.host;
 
   // Build Sticker Panel

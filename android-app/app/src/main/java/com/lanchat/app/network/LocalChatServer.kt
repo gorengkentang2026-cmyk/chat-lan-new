@@ -244,6 +244,18 @@ class LocalChatServer(
                         writeHttpResponse(output, 404, "text/plain", "Not found".toByteArray())
                     }
                 }
+                method == "POST" && path == "/api/p2p-msg" -> {
+                    val contentLength = headers["content-length"]?.toIntOrNull() ?: 0
+                    if (contentLength <= 0 || contentLength > 2 * 1024 * 1024) {
+                        writeHttpResponse(output, 400, "application/json", """{"error":"invalid"}""".toByteArray())
+                        socket.close()
+                        return
+                    }
+                    val bodyBytes = readExactBytes(input, contentLength)
+                    val json = JSONObject(String(bodyBytes, Charsets.UTF_8))
+                    ChatClientManager.onIncomingP2pMessage(context, json)
+                    writeHttpResponse(output, 200, "application/json", """{"ok":true}""".toByteArray(Charsets.UTF_8))
+                }
                 method == "POST" && path == "/api/upload" -> {
                     val contentLength = headers["content-length"]?.toIntOrNull() ?: 0
                     if (contentLength <= 0 || contentLength > 20 * 1024 * 1024) {

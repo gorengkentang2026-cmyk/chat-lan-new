@@ -468,13 +468,13 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
             setPadding(48, 24, 48, 12)
         }
         val etName = EditText(this).apply { hint = if (en) "Contact Name" else "Nama Kontak" }
-        val etId = EditText(this).apply { hint = if (en) "User ID / IP (optional)" else "ID User / IP (opsional)" }
+        val etId = EditText(this).apply { hint = if (en) "Friend's Account Code (from Settings)" else "Kode Akun Teman (lihat di Pengaturan teman)" }
         container.addView(etName)
         container.addView(etId)
 
         AlertDialog.Builder(this)
             .setTitle(if (en) "Add Contact" else "Tambah Kontak Baru")
-            .setMessage(if (en) "Note: Users on the same WiFi also appear automatically in Active & Contacts." else "Catatan: User lain di WiFi yang sama juga otomatis muncul di tab Aktif & Kontak.")
+            .setMessage(if (en) "Enter your friend's Account Code (shown in their Settings -> Account Description) for exact 1-on-1 chat." else "Masukkan Kode Akun teman (tertera di Pengaturan -> Deskripsi Akun HP teman) agar chat langsung tepat sasaran.")
             .setView(container)
             .setPositiveButton(if (en) "Save" else "Simpan") { _, _ ->
                 val n = etName.text.toString().trim()
@@ -505,17 +505,17 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
 
         val rg = RadioGroup(this)
         val rbOpen = RadioButton(this).apply {
-            text = "🌐 Terbuka (Siapa saja bisa masuk)"
+            text = AppStrings.tr(this@HomeActivity, "group_open")
             isChecked = true
         }
         val rbPin = RadioButton(this).apply {
-            text = "🔒 Pakai PIN (Hanya via PIN / Undangan Admin)"
+            text = AppStrings.tr(this@HomeActivity, "group_pin")
         }
         rg.addView(rbOpen)
         rg.addView(rbPin)
 
         val etPin = EditText(this).apply {
-            hint = "Masukkan PIN grup (4-8 angka)"
+            hint = AppStrings.tr(this@HomeActivity, "group_pin_hint")
             inputType = InputType.TYPE_CLASS_NUMBER
             visibility = View.GONE
         }
