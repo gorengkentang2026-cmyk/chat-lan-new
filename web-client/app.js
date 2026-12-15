@@ -126,6 +126,12 @@
   const editWebNameBtn = document.getElementById('editWebNameBtn');
   const settingsBrowserUrl = document.getElementById('settingsBrowserUrl');
   const settingsCopyUrlBtn = document.getElementById('settingsCopyUrlBtn');
+  const toggleWebAppearanceBtn = document.getElementById('toggleWebAppearanceBtn');
+  const webAppearanceBody = document.getElementById('webAppearanceBody');
+  const webAppearanceChevron = document.getElementById('webAppearanceChevron');
+  const toggleWebGuideBtn = document.getElementById('toggleWebGuideBtn');
+  const webGuideBody = document.getElementById('webGuideBody');
+  const webGuideChevron = document.getElementById('webGuideChevron');
   const toggleThemeBtn = document.getElementById('toggleThemeBtn');
   const toggleLangBtn = document.getElementById('toggleLangBtn');
   const toggleFontSizeBtn = document.getElementById('toggleFontSizeBtn');
@@ -157,7 +163,7 @@
     } else {
       document.documentElement.removeAttribute('data-theme');
     }
-    const fontPx = currentFontSize === 'small' ? '11px' : (currentFontSize === 'large' ? '17.5px' : '14px');
+    const fontPx = currentFontSize === 'small' ? '10px' : (currentFontSize === 'large' ? '16.5px' : '13px');
     document.documentElement.style.setProperty('--msg-font-size', fontPx);
 
     const bubbleMap = {
@@ -184,9 +190,14 @@
     document.getElementById('themeSettingLabel').textContent = en ? 'Appearance' : 'Tema Tampilan';
     document.getElementById('langSettingLabel').textContent = en ? 'Language' : 'Bahasa';
     document.getElementById('webNetworkTitle').textContent = en ? 'WiFi & LAN IP Network' : 'Jaringan WiFi & IP LAN';
-    openCreateGroupBtn.textContent = en ? '+ New Group' : '+ Grup Baru';
+    openCreateGroupBtn.textContent = currentTab === 'contacts'
+      ? (en ? '+ Add Contact' : '+ Kontak')
+      : (en ? '+ New Group' : '+ Grup Baru');
     searchChatInput.placeholder = en ? '🔍 Search chats, groups, or users...' : '🔍 Cari obrolan, grup, atau pengguna...';
     messageInput.placeholder = en ? 'Type a message...' : 'Ketik pesan...';
+    webGuideBody.textContent = en
+      ? '1. ANDROID: Connect all phones to the same WiFi/Hotspot (no internet needed).\n2. BROWSER: Open the Web Browser Address from Account Description in Chrome/Safari.\n3. PC HOST: Run pc-host/start-pc-host.bat (python pc-host/server.py).\n4. CONTACTS & GROUPS: Users on the same WiFi appear automatically, or tap + Add Contact in Contacts tab. Swipe right to Reply; long-press for Reactions/Copy/Delete.'
+      : '1. ANDROID: Hubungkan semua HP ke WiFi/Hotspot yang sama (tanpa internet).\n2. BROWSER: Buka Alamat Web Browser dari Deskripsi Akun di Chrome/Safari.\n3. PC HOST: Jalankan pc-host/start-pc-host.bat (python pc-host/server.py).\n4. KONTAK & GRUP: User di WiFi sama muncul otomatis, atau ketuk + Kontak di tab Kontak. Geser kanan untuk Balas; tekan lama untuk Reaksi/Salin/Hapus.';
   }
   applyThemeAndLang();
 
@@ -1073,6 +1084,10 @@
     tabChatsBtn.classList.toggle('active', tab === 'chats');
     tabActiveBtn.classList.toggle('active', tab === 'active');
     tabContactsBtn.classList.toggle('active', tab === 'contacts');
+    const en = currentLang === 'en';
+    openCreateGroupBtn.textContent = tab === 'contacts'
+      ? (en ? '+ Add Contact' : '+ Kontak')
+      : (en ? '+ New Group' : '+ Grup Baru');
     renderConversations();
   }
   tabChatsBtn.addEventListener('click', () => setActiveTab('chats'));
@@ -1250,6 +1265,17 @@
   });
 
   openCreateGroupBtn.addEventListener('click', () => {
+    if (currentTab === 'contacts') {
+      const cName = prompt(currentLang === 'en' ? 'Contact Name:' : 'Nama Kontak Baru:');
+      if (!cName || !cName.trim()) return;
+      const cId = prompt(currentLang === 'en' ? 'User ID / IP (optional):' : 'ID User / IP (opsional):') || '';
+      const cleanId = cId.trim() || ('manual_' + Date.now());
+      knownUsersData.push({ userId: cleanId, name: cName.trim(), avatarUrl: '', platform: 'manual' });
+      saveLocalHistory();
+      renderConversations();
+      showToast(currentLang === 'en' ? 'Contact added' : 'Kontak ditambahkan');
+      return;
+    }
     newGroupNameInput.value = '';
     newGroupPinInput.value = '';
     newGroupPinInput.classList.add('hidden');
@@ -1496,6 +1522,16 @@
       applyThemeAndLang();
       renderConversations();
     }
+  });
+
+  toggleWebAppearanceBtn.addEventListener('click', () => {
+    const isHidden = webAppearanceBody.classList.toggle('hidden');
+    webAppearanceChevron.textContent = isHidden ? '▸' : '▾';
+  });
+
+  toggleWebGuideBtn.addEventListener('click', () => {
+    const isHidden = webGuideBody.classList.toggle('hidden');
+    webGuideChevron.textContent = isHidden ? '▸' : '▾';
   });
 
   toggleWebNetworkBtn.addEventListener('click', () => {

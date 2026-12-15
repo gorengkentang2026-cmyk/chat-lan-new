@@ -389,6 +389,17 @@ object ChatClientManager {
         listeners.forEach { it.onStateUpdated() }
     }
 
+    fun addManualContact(context: Context, contactName: String, contactIdOrIp: String) {
+        val cleanName = contactName.trim()
+        val cleanId = contactIdOrIp.trim().ifEmpty { "manual_${System.currentTimeMillis()}" }
+        if (cleanName.isEmpty()) return
+        val newUser = ChatUser(userId = cleanId, name = cleanName, avatarUrl = "", platform = "manual")
+        val idx = knownUsers.indexOfFirst { it.userId == cleanId }
+        if (idx >= 0) knownUsers[idx] = newUser else knownUsers.add(newUser)
+        ChatStorage.overwriteKnownUsers(context.applicationContext, knownUsers)
+        listeners.forEach { it.onStateUpdated() }
+    }
+
     fun clearUnread(roomId: String) {
         unreadByRoom[roomId] = 0
         listeners.forEach { it.onStateUpdated() }

@@ -29,9 +29,9 @@ object AppStrings {
 
     fun getFontSizeSp(context: Context): Float {
         return when (getFontSizeMode(context)) {
-            "small" -> 10.5f
-            "large" -> 18f
-            else -> 14f
+            "small" -> 9.5f
+            "large" -> 16.5f
+            else -> 13f
         }
     }
 

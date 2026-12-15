@@ -69,6 +69,20 @@ class SettingsActivity : AppCompatActivity() {
             Toast.makeText(this, "Alamat Browser disalin!", Toast.LENGTH_SHORT).show()
         }
 
+        // Collapsible Appearance & Guide Sections
+        binding.btnToggleAppearanceSection.setOnClickListener {
+            val isOpen = binding.layoutAppearanceBody.visibility == View.VISIBLE
+            binding.layoutAppearanceBody.visibility = if (isOpen) View.GONE else View.VISIBLE
+            binding.tvAppearanceChevron.text = if (isOpen) "▸" else "▾"
+        }
+
+        binding.tvGuideBody.text = getCompleteUsageGuide()
+        binding.btnToggleGuideSection.setOnClickListener {
+            val isOpen = binding.tvGuideBody.visibility == View.VISIBLE
+            binding.tvGuideBody.visibility = if (isOpen) View.GONE else View.VISIBLE
+            binding.tvGuideChevron.text = if (isOpen) "▸" else "▾"
+        }
+
         // Theme Switch with Confirmation
         val isLight = AppStrings.isLightMode(this)
         binding.switchDarkMode.isChecked = !isLight
@@ -253,6 +267,48 @@ class SettingsActivity : AppCompatActivity() {
             } else {
                 btn.setBackgroundResource(R.drawable.bg_input_field)
             }
+        }
+    }
+
+    private fun getCompleteUsageGuide(): String {
+        return if (AppStrings.isEnglish(this)) {
+            """
+            1. ANDROID (OFFLINE WIFI)
+            • Connect all devices to the same WiFi or Hotspot (no internet quota needed).
+            • Register once (First & Last Name + Profile Photo).
+            • The first device becomes WiFi Host automatically; other devices join automatically in the background.
+
+            2. WEB BROWSER (LAPTOP / PHONE)
+            • Open the "Web Browser Address" shown in Account Description above (e.g. http://192.168.1.10:8080) in Chrome/Safari/Edge on the same WiFi.
+
+            3. PC / LAPTOP HOST (OPTIONAL)
+            • Run pc-host/start-pc-host.bat (or: python pc-host/server.py).
+            • All Android & Browser devices on the same WiFi will connect to the PC IP.
+
+            4. CONTACTS, GROUPS & CHAT GESTURES
+            • Contacts appear automatically when users join the same WiFi, or tap "+ Add Contact" in the Contacts tab.
+            • Create Groups (Open or PIN-protected); Group Admins can invite members or promote another Admin by tapping the group icon.
+            • Swipe right on a message to Reply; Long-press to React, Copy, or Delete.
+            """.trimIndent()
+        } else {
+            """
+            1. APLIKASI ANDROID (TANPA INTERNET)
+            • Hubungkan semua HP ke WiFi atau Hotspot yang sama (tanpa kuota internet).
+            • Daftar 1 kali (Nama Depan, Belakang & Foto Profil).
+            • Perangkat pertama otomatis menjadi Host WiFi, perangkat lain otomatis tersambung.
+
+            2. WEB BROWSER (LAPTOP / HP LAIN)
+            • Buka "Alamat Web Browser" yang tertera di Deskripsi Akun di atas (misal: http://192.168.1.10:8080) lewat Chrome/Safari/Edge di WiFi yang sama.
+
+            3. PC / LAPTOP SEBAGAI HOST (OPSIONAL)
+            • Jalankan file pc-host/start-pc-host.bat (atau: python pc-host/server.py).
+            • Semua HP Android & Browser di WiFi yang sama akan terhubung ke IP PC tersebut.
+
+            4. KONTAK, GRUP & CARA CHAT
+            • Kontak muncul otomatis saat user lain masuk di WiFi yang sama, atau tambah manual lewat tab Kontak -> "+ Kontak".
+            • Buat Grup (Terbuka atau Pakai PIN); Admin Grup dapat mengundang anggota atau menjadikan user lain Admin lewat ikon grup di atas chat.
+            • Geser pesan ke kanan untuk Balas (Reply); Tekan lama pesan untuk Reaksi, Salin, atau Hapus.
+            """.trimIndent()
         }
     }
 

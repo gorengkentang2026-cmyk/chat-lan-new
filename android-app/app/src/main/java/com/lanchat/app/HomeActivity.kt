@@ -143,7 +143,9 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
         binding.tabActive.setOnClickListener { selectTab("active") }
         binding.tabAllContacts.setOnClickListener { selectTab("contacts") }
 
-        binding.fabNewGroup.setOnClickListener { showCreateGroupDialog() }
+        binding.fabNewGroup.setOnClickListener {
+            if (currentTab == "contacts") showAddContactDialog() else showCreateGroupDialog()
+        }
         binding.btnWifiSettings.setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
@@ -209,6 +211,11 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
 
     private fun selectTab(tab: String) {
         currentTab = tab
+        binding.fabNewGroup.text = if (tab == "contacts") {
+            if (AppStrings.isEnglish(this)) "+ Add Contact" else "+ Kontak"
+        } else {
+            AppStrings.tr(this, "new_group_btn")
+        }
         val tabs = listOf(binding.tabChats to "chats", binding.tabActive to "active", binding.tabAllContacts to "contacts")
         tabs.forEach { (view, key) ->
             if (key == tab) {
@@ -420,6 +427,32 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
         AlertDialog.Builder(this)
             .setTitle(item.title)
             .setItems(actions.toTypedArray()) { _, which -> callbacks[which].invoke() }
+            .show()
+    }
+
+    private fun showAddContactDialog() {
+        val en = AppStrings.isEnglish(this)
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 24, 48, 12)
+        }
+        val etName = EditText(this).apply { hint = if (en) "Contact Name" else "Nama Kontak" }
+        val etId = EditText(this).apply { hint = if (en) "User ID / IP (optional)" else "ID User / IP (opsional)" }
+        container.addView(etName)
+        container.addView(etId)
+
+        AlertDialog.Builder(this)
+            .setTitle(if (en) "Add Contact" else "Tambah Kontak Baru")
+            .setMessage(if (en) "Note: Users on the same WiFi also appear automatically in Active & Contacts." else "Catatan: User lain di WiFi yang sama juga otomatis muncul di tab Aktif & Kontak.")
+            .setView(container)
+            .setPositiveButton(if (en) "Save" else "Simpan") { _, _ ->
+                val n = etName.text.toString().trim()
+                if (n.isNotEmpty()) {
+                    ChatClientManager.addManualContact(this, n, etId.text.toString().trim())
+                    Toast.makeText(this, if (en) "Contact saved" else "Kontak ditambahkan", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton(AppStrings.tr(this, "cancel"), null)
             .show()
     }
 
