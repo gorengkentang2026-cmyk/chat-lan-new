@@ -461,11 +461,11 @@
                         android:id="@+id/btnNotifSound"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:background="@drawable/bg_chip_dark"
+                        android:background="@drawable/bg_input_field"
                         android:paddingHorizontal="14dp"
                         android:paddingVertical="7dp"
                         android:text="🔊 Ya"
-                        android:textColor="@color/accent_blue"
+                        android:textColor="@color/text_primary"
                         android:textSize="12sp"
                         android:textStyle="bold" />
                 </LinearLayout>
@@ -491,11 +491,11 @@
                         android:id="@+id/btnNotifVibrate"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:background="@drawable/bg_chip_dark"
+                        android:background="@drawable/bg_input_field"
                         android:paddingHorizontal="14dp"
                         android:paddingVertical="7dp"
                         android:text="📳 Ya"
-                        android:textColor="@color/accent_blue"
+                        android:textColor="@color/text_primary"
                         android:textSize="12sp"
                         android:textStyle="bold" />
                 </LinearLayout>
