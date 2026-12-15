@@ -132,6 +132,7 @@
   const toggleWebGuideBtn = document.getElementById('toggleWebGuideBtn');
   const webGuideBody = document.getElementById('webGuideBody');
   const webGuideChevron = document.getElementById('webGuideChevron');
+  const setWebPinBtn = document.getElementById('setWebPinBtn');
   const toggleThemeBtn = document.getElementById('toggleThemeBtn');
   const toggleLangBtn = document.getElementById('toggleLangBtn');
   const toggleFontSizeBtn = document.getElementById('toggleFontSizeBtn');
@@ -1071,6 +1072,15 @@
   lastNameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') enterRoom(); });
 
   if (accountRegistered && myName) {
+    const savedPin = safeGet('chatlan_app_pin', '');
+    if (savedPin) {
+      let okPin = false;
+      while (!okPin) {
+        const entered = prompt('🔒 Masukkan PIN keamanan Chat LAN:');
+        if (entered === savedPin) okPin = true;
+        else alert('PIN salah!');
+      }
+    }
     enterRoom();
   }
 
@@ -1527,6 +1537,18 @@
   toggleWebAppearanceBtn.addEventListener('click', () => {
     const isHidden = webAppearanceBody.classList.toggle('hidden');
     webAppearanceChevron.textContent = isHidden ? '▸' : '▾';
+  });
+
+  setWebPinBtn.textContent = safeGet('chatlan_app_pin', '') ? 'PIN Aktif' : 'Atur PIN';
+  setWebPinBtn.addEventListener('click', () => {
+    const newPin = prompt('Masukkan PIN 4-6 angka (kosongkan untuk menonaktifkan):', '');
+    if (newPin === null) return;
+    const clean = newPin.trim();
+    if (confirm(clean ? 'Aktifkan kunci PIN aplikasi?' : 'Nonaktifkan kunci PIN aplikasi?')) {
+      safeSet('chatlan_app_pin', clean);
+      setWebPinBtn.textContent = clean ? 'PIN Aktif' : 'Atur PIN';
+      showToast(clean ? 'PIN keamanan aktif' : 'PIN dinonaktifkan');
+    }
   });
 
   toggleWebGuideBtn.addEventListener('click', () => {

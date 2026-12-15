@@ -33,13 +33,14 @@ object ChatClientManager {
     var isHost: Boolean = false
     @Volatile var isConnected: Boolean = false
     @Volatile var isConnecting: Boolean = false
+    var isAppUnlocked: Boolean = false
     var activeChatRoomId: String? = null
 
-    val onlineUsers = mutableListOf<ChatUser>()
-    val knownUsers = mutableListOf<ChatUser>()
-    val groupsList = mutableListOf<ChatGroup>()
-    val messagesByRoom = mutableMapOf<String, MutableList<ChatMessage>>()
-    val unreadByRoom = mutableMapOf<String, Int>()
+    val onlineUsers = java.util.concurrent.CopyOnWriteArrayList<ChatUser>()
+    val knownUsers = java.util.concurrent.CopyOnWriteArrayList<ChatUser>()
+    val groupsList = java.util.concurrent.CopyOnWriteArrayList<ChatGroup>()
+    val messagesByRoom = java.util.concurrent.ConcurrentHashMap<String, MutableList<ChatMessage>>()
+    val unreadByRoom = java.util.concurrent.ConcurrentHashMap<String, Int>()
 
     interface Listener {
         fun onStateUpdated()
@@ -49,7 +50,7 @@ object ChatClientManager {
         fun onPinResult(groupId: String, ok: Boolean) {}
     }
 
-    private val listeners = mutableSetOf<Listener>()
+    private val listeners = java.util.concurrent.CopyOnWriteArraySet<Listener>()
 
     fun addListener(l: Listener) {
         listeners.add(l)
@@ -191,17 +192,22 @@ object ChatClientManager {
                 isConnecting = false
                 isConnected = false
                 scope.launch {
-                    notifyStatus("Menyambungkan ulang WiFi...")
+                    notifyStatus(if (isHost) "Menjaga Host WiFi..." else "Menyambung ulang ke $hostIp...")
                     delay(2000)
-                    if (!isConnected) {
+                    if (!isConnected && !isConnecting) {
                         val prefs = appCtx.getSharedPreferences("chatlan_prefs", Context.MODE_PRIVATE)
                         val locked = if (prefs.getBoolean("is_ip_locked", false)) {
                             prefs.getString("locked_ip", null)
                         } else null
                         if (isHost) {
                             startAsHost(appCtx, shareIp)
+                        } else if (!locked.isNullOrBlank()) {
+                            connectToHost(appCtx, locked, isHostMode = false, shareAddress = locked)
+                        } else if (hostIp != "127.0.0.1") {
+                            // Coba sambung ulang ke IP Host yang sama dulu agar IP tidak berubah-ubah
+                            connectToHost(appCtx, hostIp, isHostMode = false, shareAddress = hostIp)
                         } else {
-                            autoConnectOrHost(appCtx, locked)
+                            autoConnectOrHost(appCtx, null)
                         }
                     }
                 }

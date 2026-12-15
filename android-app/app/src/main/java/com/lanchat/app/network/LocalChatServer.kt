@@ -102,7 +102,9 @@ class LocalChatServer(
         var deviceId: String = "",
         var name: String = "",
         var avatarUrl: String = "",
-        var platform: String = "web"
+        var platform: String = "web",
+        var msgWindowStart: Long = 0L,
+        var msgCountInWindow: Int = 0
     )
 
     fun start(scope: CoroutineScope, roomName: String) {
@@ -227,9 +229,9 @@ class LocalChatServer(
                     writeHttpResponse(output, 200, "application/json", resp.toByteArray(Charsets.UTF_8))
                 }
                 method == "GET" && path.startsWith("/uploads/") -> {
-                    val fileName = path.removePrefix("/uploads/").replace("..", "")
+                    val fileName = File(path.removePrefix("/uploads/")).name
                     val file = File(uploadsDir, fileName)
-                    if (file.exists() && file.isFile) {
+                    if (file.canonicalPath.startsWith(uploadsDir.canonicalPath) && file.exists() && file.isFile) {
                         val ctype = when {
                             fileName.endsWith(".mp4", true) -> "video/mp4"
                             fileName.endsWith(".webm", true) -> "video/webm"
@@ -244,6 +246,11 @@ class LocalChatServer(
                 }
                 method == "POST" && path == "/api/upload" -> {
                     val contentLength = headers["content-length"]?.toIntOrNull() ?: 0
+                    if (contentLength <= 0 || contentLength > 20 * 1024 * 1024) {
+                        writeHttpResponse(output, 400, "application/json", """{"error":"invalid size"}""".toByteArray())
+                        socket.close()
+                        return
+                    }
                     val bodyBytes = readExactBytes(input, contentLength)
                     val json = JSONObject(String(bodyBytes, Charsets.UTF_8))
                     val b64 = json.optString("data", "")
@@ -260,6 +267,11 @@ class LocalChatServer(
                 }
                 method == "POST" && path == "/api/upload-raw" -> {
                     val contentLength = headers["content-length"]?.toIntOrNull() ?: 0
+                    if (contentLength <= 0 || contentLength > 50 * 1024 * 1024) {
+                        writeHttpResponse(output, 400, "application/json", """{"error":"invalid size"}""".toByteArray())
+                        socket.close()
+                        return
+                    }
                     val ext = query.substringAfter("ext=", "mp4")
                         .substringBefore("&")
                         .replace(Regex("[^a-zA-Z0-9]"), "")
@@ -432,7 +444,7 @@ class LocalChatServer(
                 val gName = json.optString("name", "").trim()
                 val gAvatar = json.optString("avatarUrl", "")
                 val target = groups.firstOrNull { it.optString("id") == gId }
-                if (target != null) {
+                if (target != null && target.optString("adminId") == session.userId) {
                     if (gName.isNotEmpty()) target.put("name", gName)
                     if (gAvatar.isNotEmpty()) target.put("avatarUrl", gAvatar)
                     saveServerGroups()
@@ -452,7 +464,8 @@ class LocalChatServer(
             }
             "delete_group" -> {
                 val gId = json.optString("groupId", "")
-                if (gId.isNotEmpty()) {
+                val target = groups.firstOrNull { it.optString("id") == gId }
+                if (gId.isNotEmpty() && target != null && target.optString("adminId") == session.userId) {
                     val remGroups = groups.filter { it.optString("id") == gId }
                     groups.removeAll(remGroups)
                     val remMsgs = messageHistory.filter { it.optString("roomId") == gId }
@@ -481,6 +494,14 @@ class LocalChatServer(
                 broadcastAllAccounts()
             }
             "chat" -> {
+                val now = System.currentTimeMillis()
+                if (now - session.msgWindowStart > 3000L) {
+                    session.msgWindowStart = now
+                    session.msgCountInWindow = 0
+                }
+                session.msgCountInWindow++
+                if (session.msgCountInWindow > 15) return
+
                 val roomId = json.optString("roomId", "general").ifBlank { "general" }
                 val targetUserId = json.optString("targetUserId", "")
                 val msgId = json.optString("id", "").ifBlank { UUID.randomUUID().toString().take(10) }
@@ -806,7 +827,11 @@ class LocalChatServer(
             m
         } else null
 
-        val payload = readExactBytes(input, length.toInt())
+        val payload = if (length in 0..8_388_608) {
+            readExactBytes(input, length.toInt())
+        } else {
+            return null
+        }
         if (maskKey != null) {
             for (i in payload.indices) {
                 payload[i] = (payload[i].toInt() xor maskKey[i % 4].toInt()).toByte()

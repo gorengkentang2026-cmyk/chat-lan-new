@@ -14,6 +14,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.lanchat.app.databinding.ActivityMainBinding
+import com.lanchat.app.network.ImageUploader
 import com.lanchat.app.ui.AppStrings
 import java.util.UUID
 
@@ -26,9 +27,10 @@ class MainActivity : AppCompatActivity() {
 
     private val pickAvatarLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri != null) {
-            selectedAvatarUri = uri.toString()
-            prefs.edit().putString("avatar_uri", selectedAvatarUri).apply()
-            binding.ivProfilePreview.setImageURI(uri)
+            val localUri = ImageUploader.saveAvatarLocally(this, uri) ?: uri.toString()
+            selectedAvatarUri = localUri
+            prefs.edit().putString("avatar_uri", localUri).apply()
+            binding.ivProfilePreview.setImageURI(Uri.parse(localUri))
             binding.tvAvatarHint.visibility = View.GONE
         }
     }

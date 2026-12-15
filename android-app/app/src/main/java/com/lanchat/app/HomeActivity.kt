@@ -52,11 +52,12 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
 
     private val pickAvatarLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri != null) {
-            ChatClientManager.avatarUriString = uri.toString()
-            prefs.edit().putString("avatar_uri", uri.toString()).apply()
-            binding.ivMyAvatar.setImageURI(uri)
+            val localUri = ImageUploader.saveAvatarLocally(this, uri) ?: uri.toString()
+            ChatClientManager.avatarUriString = localUri
+            prefs.edit().putString("avatar_uri", localUri).apply()
+            binding.ivMyAvatar.setImageURI(Uri.parse(localUri))
             lifecycleScope.launch {
-                val url = ImageUploader.uploadImageUri(this@HomeActivity, ChatClientManager.serverBaseUrl, uri, 400)
+                val url = ImageUploader.uploadImageUri(this@HomeActivity, ChatClientManager.serverBaseUrl, Uri.parse(localUri), 400)
                 if (url != null) {
                     ChatClientManager.uploadedAvatarUrl = url
                     val payload = JSONObject().apply {
@@ -156,6 +157,31 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
         val isIpLocked = prefs.getBoolean("is_ip_locked", false)
         val lockedIp = if (isIpLocked) prefs.getString("locked_ip", null) else null
         ChatClientManager.autoConnectOrHost(this, lockedIp)
+
+        checkAppSecurityPin()
+    }
+
+    private fun checkAppSecurityPin() {
+        val savedPin = prefs.getString("app_security_pin", "") ?: ""
+        if (savedPin.isEmpty() || ChatClientManager.isAppUnlocked) return
+        val input = EditText(this).apply {
+            hint = "Masukkan PIN Keamanan"
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        }
+        AlertDialog.Builder(this)
+            .setTitle("🔒 Keamanan Chat LAN")
+            .setMessage("Masukkan PIN aplikasi untuk melanjutkan.")
+            .setView(input)
+            .setCancelable(false)
+            .setPositiveButton("Buka") { _, _ ->
+                if (input.text.toString().trim() == savedPin) {
+                    ChatClientManager.isAppUnlocked = true
+                } else {
+                    Toast.makeText(this, "PIN salah!", Toast.LENGTH_SHORT).show()
+                    checkAppSecurityPin()
+                }
+            }
+            .show()
     }
 
     override fun onResume() {

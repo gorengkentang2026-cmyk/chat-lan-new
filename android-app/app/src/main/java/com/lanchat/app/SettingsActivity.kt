@@ -27,11 +27,12 @@ class SettingsActivity : AppCompatActivity() {
 
     private val pickAvatarLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri != null) {
-            ChatClientManager.avatarUriString = uri.toString()
-            prefs.edit().putString("avatar_uri", uri.toString()).apply()
-            binding.ivSettingsAvatar.setImageURI(uri)
+            val localUri = ImageUploader.saveAvatarLocally(this, uri) ?: uri.toString()
+            ChatClientManager.avatarUriString = localUri
+            prefs.edit().putString("avatar_uri", localUri).apply()
+            binding.ivSettingsAvatar.setImageURI(Uri.parse(localUri))
             lifecycleScope.launch {
-                val url = ImageUploader.uploadImageUri(this@SettingsActivity, ChatClientManager.serverBaseUrl, uri, 400)
+                val url = ImageUploader.uploadImageUri(this@SettingsActivity, ChatClientManager.serverBaseUrl, Uri.parse(localUri), 400)
                 if (url != null) {
                     ChatClientManager.uploadedAvatarUrl = url
                     val payload = JSONObject().apply {
@@ -82,6 +83,10 @@ class SettingsActivity : AppCompatActivity() {
             binding.tvGuideBody.visibility = if (isOpen) View.GONE else View.VISIBLE
             binding.tvGuideChevron.text = if (isOpen) "▸" else "▾"
         }
+
+        val currentAppPin = prefs.getString("app_security_pin", "") ?: ""
+        binding.btnSetAppPin.text = if (currentAppPin.isNotEmpty()) "PIN Aktif (Ubah/Hapus)" else "Atur PIN"
+        binding.btnSetAppPin.setOnClickListener { showAppPinDialog() }
 
         // Theme Switch with Confirmation
         val isLight = AppStrings.isLightMode(this)
@@ -224,6 +229,29 @@ class SettingsActivity : AppCompatActivity() {
                     .show()
             }
             .setNegativeButton(if (en) "Cancel" else "Batal", null)
+            .show()
+    }
+
+    private fun showAppPinDialog() {
+        val currentPin = prefs.getString("app_security_pin", "") ?: ""
+        val input = EditText(this).apply {
+            hint = "Masukkan PIN baru (4-6 angka, kosongkan untuk hapus)"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        }
+        AlertDialog.Builder(this)
+            .setTitle("🔒 Keamanan PIN Aplikasi")
+            .setMessage(if (currentPin.isNotEmpty()) "PIN saat ini aktif. Masukkan PIN baru atau kosongkan untuk menonaktifkan." else "Buat PIN 4-6 angka untuk mengunci aplikasi saat dibuka.")
+            .setView(input)
+            .setPositiveButton("Simpan") { _, _ ->
+                val newPin = input.text.toString().trim()
+                confirmSettingChange(if (newPin.isEmpty()) "Nonaktifkan kunci PIN aplikasi?" else "Aktifkan kunci PIN aplikasi?") {
+                    prefs.edit().putString("app_security_pin", newPin).apply()
+                    ChatClientManager.isAppUnlocked = true
+                    binding.btnSetAppPin.text = if (newPin.isNotEmpty()) "PIN Aktif (Ubah/Hapus)" else "Atur PIN"
+                    Toast.makeText(this, if (newPin.isEmpty()) "PIN dinonaktifkan" else "PIN keamanan aktif", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton(AppStrings.tr(this, "cancel"), null)
             .show()
     }
 

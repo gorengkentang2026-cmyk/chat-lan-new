@@ -289,7 +289,7 @@ def handle_client(conn):
                         gname = data.get("name", "").strip()
                         gavatar = data.get("avatarUrl", "")
                         for g in groups:
-                            if g.get("id") == gid:
+                            if g.get("id") == gid and g.get("adminId") == session["userId"]:
                                 if gname:
                                     g["name"] = gname
                                 if gavatar:
@@ -308,7 +308,8 @@ def handle_client(conn):
                                 break
                     elif mtype == "delete_group":
                         gid = data.get("groupId", "")
-                        if gid:
+                        target = next((g for g in groups if g.get("id") == gid), None)
+                        if gid and target and target.get("adminId") == session["userId"]:
                             groups[:] = [g for g in groups if g.get("id") != gid]
                             history[:] = [m for m in history if m.get("roomId") != gid]
                             broadcast_json({"type": "groups", "groups": public_groups()})

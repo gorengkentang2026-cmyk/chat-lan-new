@@ -4,6 +4,7 @@ import android.util.Base64
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.BufferedInputStream
@@ -29,8 +30,12 @@ class WebSocketClient(
     fun connect(scope: CoroutineScope) {
         disconnect()
         job = scope.launch(Dispatchers.IO) {
+            var heartbeatJob: Job? = null
             try {
-                val sock = Socket()
+                val sock = Socket().apply {
+                    keepAlive = true
+                    tcpNoDelay = true
+                }
                 sock.connect(InetSocketAddress(host, port), 5000)
                 socket = sock
                 val input = BufferedInputStream(sock.getInputStream())
@@ -58,6 +63,14 @@ class WebSocketClient(
 
                 onConnected()
 
+                // Heartbeat Ping setiap 12 detik agar WiFi tidak putus saat idle
+                heartbeatJob = launch {
+                    while (isActive) {
+                        delay(12000)
+                        runCatching { sendFrame(0x9, ByteArray(0)) }
+                    }
+                }
+
                 while (isActive) {
                     val frame = readFrame(input) ?: break
                     when (frame.opcode) {
@@ -68,10 +81,13 @@ class WebSocketClient(
                 }
             } catch (_: Exception) {
             } finally {
+                heartbeatJob?.cancel()
                 runCatching { socket?.close() }
                 socket = null
                 output = null
-                onDisconnected()
+                if (isActive) {
+                    onDisconnected()
+                }
             }
         }
     }
@@ -182,6 +198,7 @@ class WebSocketClient(
             }
         } else null
 
+        if (length < 0 || length > 8_388_608) return null
         val payload = ByteArray(length.toInt())
         var read = 0
         while (read < payload.size) {

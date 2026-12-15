@@ -21,6 +21,23 @@ object ImageUploader {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
     }
 
+    fun saveAvatarLocally(context: Context, uri: Uri): String? {
+        return try {
+            val input = context.contentResolver.openInputStream(uri) ?: return null
+            val original = BitmapFactory.decodeStream(input)
+            input.close()
+            if (original == null) return null
+            val scaled = scaleBitmap(original, 400)
+            val file = java.io.File(context.filesDir, "my_avatar.jpg")
+            file.outputStream().use { fos ->
+                scaled.compress(Bitmap.CompressFormat.JPEG, 85, fos)
+            }
+            Uri.fromFile(file).toString()
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     suspend fun uploadImageUri(
         context: Context,
         serverBaseUrl: String,
