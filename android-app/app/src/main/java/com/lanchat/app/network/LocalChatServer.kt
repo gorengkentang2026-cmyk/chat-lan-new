@@ -111,7 +111,10 @@ class LocalChatServer(
 
         acceptJob = scope.launch(Dispatchers.IO) {
             try {
-                serverSocket = ServerSocket(port)
+                serverSocket = ServerSocket().apply {
+                    reuseAddress = true
+                    bind(java.net.InetSocketAddress(port))
+                }
                 while (isActive) {
                     val client = serverSocket?.accept() ?: break
                     launch(Dispatchers.IO) { handleConnection(client) }

@@ -99,8 +99,11 @@ object UdpDiscovery {
             val lock = acquireMulticastLock(context)
             var socket: DatagramSocket? = null
             try {
-                socket = DatagramSocket(DISCOVERY_PORT)
-                socket.broadcast = true
+                socket = DatagramSocket(null).apply {
+                    reuseAddress = true
+                    broadcast = true
+                    bind(InetSocketAddress(DISCOVERY_PORT))
+                }
                 val buf = ByteArray(1024)
                 while (isActive) {
                     val packet = DatagramPacket(buf, buf.size)
@@ -200,7 +203,7 @@ object UdpDiscovery {
         val prefix = localIp.substringBeforeLast(".", "")
         if (prefix.isEmpty()) return@coroutineScope
 
-        val semaphore = Semaphore(48)
+        val semaphore = Semaphore(64)
         (1..254).map { lastOctet ->
             async(Dispatchers.IO) {
                 val targetIp = "$prefix.$lastOctet"
@@ -209,7 +212,7 @@ object UdpDiscovery {
                     var sock: Socket? = null
                     try {
                         sock = Socket()
-                        sock.connect(InetSocketAddress(targetIp, port), 320)
+                        sock.connect(InetSocketAddress(targetIp, port), 900)
                         sock.close()
 
                         val conn = (URL("http://$targetIp:$port/api/ping").openConnection() as HttpURLConnection).apply {

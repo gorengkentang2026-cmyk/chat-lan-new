@@ -163,7 +163,7 @@ object ChatClientManager {
                 isConnecting = false
                 isConnected = true
                 scope.launch {
-                    notifyStatus(if (isHost) "● Online (Host WiFi)" else "● Terhubung ke WiFi")
+                    notifyStatus(if (isHost) "● Host WiFi ($shareIp)" else "● Terhubung ke $hostIp")
                     if (avatarUriString.isNotBlank() && uploadedAvatarUrl.isBlank()) {
                         val uploaded = ImageUploader.uploadImageUri(
                             appCtx,

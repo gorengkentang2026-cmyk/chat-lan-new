@@ -146,6 +146,7 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
         binding.fabNewGroup.setOnClickListener {
             if (currentTab == "contacts") showAddContactDialog() else showCreateGroupDialog()
         }
+        binding.btnAddContactHeader.setOnClickListener { showAddContactDialog() }
         binding.btnWifiSettings.setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
@@ -162,7 +163,11 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
         isForeground = true
         ChatClientManager.activeChatRoomId = null
         binding.etSearchChat.hint = AppStrings.tr(this, "search_hint")
-        binding.fabNewGroup.text = AppStrings.tr(this, "new_group_btn")
+        binding.fabNewGroup.text = if (currentTab == "contacts") {
+            if (AppStrings.isEnglish(this)) "+ Add Contact" else "+ Kontak"
+        } else {
+            AppStrings.tr(this, "new_group_btn")
+        }
         if (ChatClientManager.avatarUriString.isNotBlank()) {
             runCatching { binding.ivMyAvatar.setImageURI(Uri.parse(ChatClientManager.avatarUriString)) }
         }
