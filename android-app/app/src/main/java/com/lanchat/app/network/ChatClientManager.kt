@@ -36,6 +36,7 @@ object ChatClientManager {
     var isHost: Boolean = false
     @Volatile var isConnected: Boolean = false
     @Volatile var isConnecting: Boolean = false
+    @Volatile var isAppInForeground: Boolean = false
     var isAppUnlocked: Boolean = false
     var activeChatRoomId: String? = null
 
@@ -92,6 +93,22 @@ object ChatClientManager {
         }
 
         startPeerSync(context.applicationContext)
+        ensureBackgroundServerRunning(context.applicationContext)
+        NotificationHelper.ensureChannel(context.applicationContext)
+    }
+
+    fun ensureBackgroundServerRunning(context: Context) {
+        val appCtx = context.applicationContext
+        if (ServerHolder.localServer == null) {
+            runCatching {
+                val svcIntent = Intent(appCtx, ChatHostService::class.java).apply {
+                    action = ChatHostService.ACTION_START
+                    putExtra(ChatHostService.EXTRA_ROOM_NAME, "Chat LAN ($displayName)")
+                    putExtra(ChatHostService.EXTRA_PORT, port)
+                }
+                ContextCompat.startForegroundService(appCtx, svcIntent)
+            }
+        }
     }
 
     private fun startPeerSync(appCtx: Context) {
@@ -285,25 +302,31 @@ object ChatClientManager {
             sendRawJson(payload)
         }
 
-        // Direct P2P delivery to peer IP so DM works even if Host changed or in background
-        val peerIp = if (targetUserId.isNotBlank()) peerIpByUserId[targetUserId] else null
-        if (!peerIp.isNullOrBlank()) {
+        // Direct P2P delivery to peer IP(s) so DM and Group messages deliver reliably even if Host changed
+        val targetIps = if (targetUserId.isNotBlank()) {
+            listOfNotNull(peerIpByUserId[targetUserId])
+        } else {
+            peerIpByUserId.values.toList()
+        }
+        if (targetIps.isNotEmpty()) {
             scope.launch(Dispatchers.IO) {
-                runCatching {
-                    val conn = (java.net.URL("http://$peerIp:$port/api/p2p-msg").openConnection() as java.net.HttpURLConnection).apply {
-                        requestMethod = "POST"
-                        doOutput = true
-                        connectTimeout = 4000
-                        readTimeout = 4000
-                        setRequestProperty("Content-Type", "application/json")
-                    }
-                    conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
-                    if (conn.responseCode in 200..299) {
-                        val idx = list.indexOfFirst { it.id == msg.id }
-                        if (idx >= 0 && list[idx].status == "pending") {
-                            list[idx] = list[idx].copy(status = "sent")
-                            ChatStorage.saveMessages(context.applicationContext, messagesByRoom)
-                            scope.launch { listeners.forEach { it.onStateUpdated() } }
+                targetIps.forEach { peerIp ->
+                    runCatching {
+                        val conn = (java.net.URL("http://$peerIp:$port/api/p2p-msg").openConnection() as java.net.HttpURLConnection).apply {
+                            requestMethod = "POST"
+                            doOutput = true
+                            connectTimeout = 4000
+                            readTimeout = 4000
+                            setRequestProperty("Content-Type", "application/json")
+                        }
+                        conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                        if (conn.responseCode in 200..299) {
+                            val idx = list.indexOfFirst { it.id == msg.id }
+                            if (idx >= 0 && list[idx].status == "pending") {
+                                list[idx] = list[idx].copy(status = "sent")
+                                ChatStorage.saveMessages(context.applicationContext, messagesByRoom)
+                                scope.launch { listeners.forEach { it.onStateUpdated() } }
+                            }
                         }
                     }
                 }
@@ -534,6 +557,7 @@ object ChatClientManager {
                 val msg = ChatStorage.jsonToMessage(json).copy(status = "sent")
                 val list = messagesByRoom.getOrPut(msg.roomId) { mutableListOf() }
                 val existingIdx = if (msg.id.isNotBlank()) list.indexOfFirst { it.id == msg.id } else -1
+                val isBrandNewIncoming = existingIdx < 0 && msg.userId != userId
                 if (existingIdx >= 0) {
                     val prev = list[existingIdx]
                     val mergedReadBy = if (msg.readBy.isNotEmpty()) msg.readBy else prev.readBy
@@ -545,10 +569,15 @@ object ChatClientManager {
                     list.add(msg)
                 }
                 ChatStorage.saveMessages(context, messagesByRoom)
-                if (msg.roomId == activeChatRoomId && msg.userId != userId) {
+                if (msg.roomId == activeChatRoomId && msg.userId != userId && isAppInForeground) {
                     markRoomAsRead(msg.roomId)
-                } else if (msg.roomId != activeChatRoomId && msg.userId != userId) {
-                    unreadByRoom[msg.roomId] = (unreadByRoom[msg.roomId] ?: 0) + 1
+                } else if (isBrandNewIncoming) {
+                    if (msg.roomId != activeChatRoomId) {
+                        unreadByRoom[msg.roomId] = (unreadByRoom[msg.roomId] ?: 0) + 1
+                    }
+                    if (!isAppInForeground || msg.roomId != activeChatRoomId) {
+                        NotificationHelper.showChatNotification(context, msg)
+                    }
                 }
                 listeners.forEach {
                     it.onNewMessage(msg)

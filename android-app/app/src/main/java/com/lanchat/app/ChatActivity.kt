@@ -184,6 +184,18 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
         refreshMessages()
     }
 
+    override fun onResume() {
+        super.onResume()
+        ChatClientManager.isAppInForeground = true
+        ChatClientManager.activeChatRoomId = roomId
+        ChatClientManager.markRoomAsRead(roomId)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        ChatClientManager.isAppInForeground = false
+    }
+
     override fun onDestroy() {
         super.onDestroy()
         if (ChatClientManager.activeChatRoomId == roomId) {

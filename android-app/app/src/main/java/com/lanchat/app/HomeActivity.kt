@@ -187,6 +187,7 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
     override fun onResume() {
         super.onResume()
         isForeground = true
+        ChatClientManager.isAppInForeground = true
         ChatClientManager.activeChatRoomId = null
         binding.etSearchChat.hint = AppStrings.tr(this, "search_hint")
         binding.fabNewGroup.text = if (currentTab == "contacts") {
@@ -203,6 +204,7 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
     override fun onPause() {
         super.onPause()
         isForeground = false
+        ChatClientManager.isAppInForeground = false
     }
 
     override fun onDestroy() {
@@ -223,9 +225,7 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
     }
 
     override fun onNewMessage(msg: ChatMessage) {
-        if (!isForeground && msg.userId != ChatClientManager.userId && msg.type == "chat") {
-            showWindowNotification(msg)
-        }
+        // Handled globally by NotificationHelper inside ChatClientManager
     }
 
     override fun onPinResult(groupId: String, ok: Boolean) {
