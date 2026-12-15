@@ -146,6 +146,37 @@ class SettingsActivity : AppCompatActivity() {
         binding.btnBubblePurple.setOnClickListener { confirmSetBubbleColor("pastel_purple", "Ungu Pastel") }
         binding.btnBubblePeach.setOnClickListener { confirmSetBubbleColor("pastel_peach", "Peach Pastel") }
 
+        // Notification Sound & Vibrate Toggles with Confirmation
+        updateNotifPrefsUi()
+        binding.btnNotifSound.setOnClickListener {
+            val current = prefs.getBoolean("notif_sound", true)
+            val next = !current
+            val en = AppStrings.isEnglish(this)
+            val msg = if (en) {
+                if (next) "Enable notification sound?" else "Disable notification sound?"
+            } else {
+                if (next) "Aktifkan nada dering notifikasi?" else "Nonaktifkan nada dering notifikasi?"
+            }
+            confirmSettingChange(msg) {
+                prefs.edit().putBoolean("notif_sound", next).apply()
+                updateNotifPrefsUi()
+            }
+        }
+        binding.btnNotifVibrate.setOnClickListener {
+            val current = prefs.getBoolean("notif_vibrate", true)
+            val next = !current
+            val en = AppStrings.isEnglish(this)
+            val msg = if (en) {
+                if (next) "Enable notification vibration?" else "Disable notification vibration?"
+            } else {
+                if (next) "Aktifkan getar notifikasi?" else "Nonaktifkan getar notifikasi?"
+            }
+            confirmSettingChange(msg) {
+                prefs.edit().putBoolean("notif_vibrate", next).apply()
+                updateNotifPrefsUi()
+            }
+        }
+
         // WiFi & IP (Buka / Tutup)
         binding.btnToggleNetworkSection.setOnClickListener {
             val isOpen = binding.layoutNetworkBody.visibility == View.VISIBLE
@@ -386,5 +417,16 @@ class SettingsActivity : AppCompatActivity() {
         binding.btnConnectIp.text = if (en) "Join This IP" else "Gabung IP Ini"
         binding.tvGuideSection.text = if (en) "📖 Usage Guide (Android, Browser & PC)" else "📖 Panduan Penggunaan (Android, Browser & PC)"
         binding.tvSecurityLabel.text = if (en) "🔒 App PIN Lock" else "🔒 Kunci PIN Aplikasi"
+        binding.tvNotifSoundLabel.text = if (en) "🔔 Notification Sound" else "🔔 Nada Dering Notifikasi"
+        binding.tvNotifVibrateLabel.text = if (en) "📳 Notification Vibration" else "📳 Getar Notifikasi"
+        updateNotifPrefsUi()
+    }
+
+    private fun updateNotifPrefsUi() {
+        val en = AppStrings.isEnglish(this)
+        val soundOn = prefs.getBoolean("notif_sound", true)
+        val vibOn = prefs.getBoolean("notif_vibrate", true)
+        binding.btnNotifSound.text = if (soundOn) (if (en) "🔊 Yes" else "🔊 Ya") else (if (en) "🔇 No" else "🔇 Tidak")
+        binding.btnNotifVibrate.text = if (vibOn) (if (en) "📳 Yes" else "📳 Ya") else (if (en) "📴 No" else "📴 Tidak")
     }
 }

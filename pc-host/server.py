@@ -434,6 +434,31 @@ def handle_client(conn):
         elif method == "GET" and path == "/favicon.png":
             with open(os.path.join(WEB_DIR, "favicon.png"), "rb") as f:
                 send_http(conn, 200, "image/png", f.read())
+        elif method == "GET" and path == "/download/chat-lan.apk":
+            apk_path = os.path.join(BASE_DIR, "pc-host", "chat-lan.apk")
+            if os.path.isfile(apk_path):
+                with open(apk_path, "rb") as f:
+                    data_bytes = f.read()
+                hdr = (
+                    "HTTP/1.1 200 OK\r\n"
+                    "Content-Type: application/vnd.android.package-archive\r\n"
+                    'Content-Disposition: attachment; filename="ChatLAN.apk"\r\n'
+                    f"Content-Length: {len(data_bytes)}\r\n"
+                    "Access-Control-Allow-Origin: *\r\n"
+                    "Connection: close\r\n\r\n"
+                ).encode("utf-8")
+                conn.sendall(hdr + data_bytes)
+            else:
+                # Redirect to GitHub Actions/Releases if local APK not placed in pc-host/chat-lan.apk
+                html = (
+                    "<html><body style='font-family:sans-serif;background:#090b14;color:#fff;padding:30px;'>"
+                    "<h2>Download Chat LAN Android (.apk)</h2>"
+                    "<p>Letakkan file <code>chat-lan.apk</code> di folder <code>pc-host/</code> untuk download offline tanpa internet, "
+                    "atau unduh build terbaru dari GitHub Actions:</p>"
+                    "<p><a style='color:#00d2ff;' href='https://github.com/gorengkentang2026-cmyk/chat-lan-new/actions'>Buka GitHub Actions Chat LAN</a></p>"
+                    "</body></html>"
+                ).encode("utf-8")
+                send_http(conn, 200, "text/html; charset=utf-8", html)
         elif method == "GET" and path == "/api/ping":
             ping_obj = {
                 "app": "ChatLAN",

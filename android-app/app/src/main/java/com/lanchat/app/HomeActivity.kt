@@ -213,15 +213,21 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
     }
 
     override fun onStateUpdated() {
-        runOnUiThread { rebuildConversations() }
+        runOnUiThread {
+            if (!isFinishing && !isDestroyed) rebuildConversations()
+        }
     }
 
     override fun onStatusChanged(statusText: String) {
-        runOnUiThread { binding.tvWifiStatus.text = statusText }
+        runOnUiThread {
+            if (!isFinishing && !isDestroyed) binding.tvWifiStatus.text = statusText
+        }
     }
 
     override fun onError(message: String) {
-        runOnUiThread { Toast.makeText(this, message, Toast.LENGTH_LONG).show() }
+        runOnUiThread {
+            if (!isFinishing && !isDestroyed) Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+        }
     }
 
     override fun onNewMessage(msg: ChatMessage) {

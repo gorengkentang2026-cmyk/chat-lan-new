@@ -6,6 +6,8 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import com.lanchat.app.HomeActivity
@@ -13,26 +15,60 @@ import com.lanchat.app.R
 import com.lanchat.app.model.ChatMessage
 
 object NotificationHelper {
-    private const val CHANNEL_ID = "chatlan_messages_v2"
+
+    private fun getChannelId(sound: Boolean, vibrate: Boolean): String {
+        return "chatlan_v3_${if (sound) "s" else "ns"}_${if (vibrate) "v" else "nv"}"
+    }
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val ch = NotificationChannel(
-                CHANNEL_ID,
-                "Pesan Chat LAN",
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                enableVibration(true)
-                enableLights(true)
-                description = "Notifikasi pesan masuk Chat LAN"
-            }
-            context.getSystemService(NotificationManager::class.java)?.createNotificationChannel(ch)
+            val prefs = context.getSharedPreferences("chatlan_prefs", Context.MODE_PRIVATE)
+            val sound = prefs.getBoolean("notif_sound", true)
+            val vibrate = prefs.getBoolean("notif_vibrate", true)
+            ensureSpecificChannel(context, sound, vibrate)
         }
+    }
+
+    private fun ensureSpecificChannel(context: Context, sound: Boolean, vibrate: Boolean): String {
+        val chId = getChannelId(sound, vibrate)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val nm = context.getSystemService(NotificationManager::class.java) ?: return chId
+            if (nm.getNotificationChannel(chId) == null) {
+                val ch = NotificationChannel(
+                    chId,
+                    "Pesan Chat LAN",
+                    NotificationManager.IMPORTANCE_HIGH
+                ).apply {
+                    enableLights(true)
+                    enableVibration(vibrate)
+                    if (vibrate) {
+                        vibrationPattern = longArrayOf(0, 180, 90, 180)
+                    }
+                    if (sound) {
+                        val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                        val attrs = AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_NOTIFICATION_COMMUNICATION_INSTANT)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build()
+                        setSound(uri, attrs)
+                    } else {
+                        setSound(null, null)
+                    }
+                    description = "Notifikasi pesan masuk Chat LAN"
+                }
+                nm.createNotificationChannel(ch)
+            }
+        }
+        return chId
     }
 
     fun showChatNotification(context: Context, msg: ChatMessage) {
         runCatching {
-            ensureChannel(context)
+            val prefs = context.getSharedPreferences("chatlan_prefs", Context.MODE_PRIVATE)
+            val sound = prefs.getBoolean("notif_sound", true)
+            val vibrate = prefs.getBoolean("notif_vibrate", true)
+            val chId = ensureSpecificChannel(context, sound, vibrate)
+
             val body = when {
                 msg.sticker.isNotBlank() -> "Mengirim stiker ${msg.sticker}"
                 msg.videoUrl.isNotBlank() -> "🎥 Mengirim video"
@@ -48,19 +84,27 @@ object NotificationHelper {
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             )
             val largeBmp = BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher)
-            val notif = NotificationCompat.Builder(context, CHANNEL_ID)
+            val builder = NotificationCompat.Builder(context, chId)
                 .setSmallIcon(R.mipmap.ic_launcher)
                 .setLargeIcon(largeBmp)
                 .setContentTitle(msg.name.ifBlank { "Chat LAN" })
                 .setContentText(body)
+                .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setPriority(NotificationCompat.PRIORITY_MAX)
-                .setDefaults(NotificationCompat.DEFAULT_ALL)
+                .setOnlyAlertOnce(false)
                 .setAutoCancel(true)
                 .setContentIntent(pi)
-                .build()
+
+            if (sound) {
+                builder.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION))
+            }
+            if (vibrate) {
+                builder.setVibrate(longArrayOf(0, 180, 90, 180))
+            }
 
             context.getSystemService(NotificationManager::class.java)
-                ?.notify((msg.id.hashCode() and 0x7FFFFFFF), notif)
+                ?.notify((msg.id.hashCode() and 0x7FFFFFFF), builder.build())
         }
     }
 }

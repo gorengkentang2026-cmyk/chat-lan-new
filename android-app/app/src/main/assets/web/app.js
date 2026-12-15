@@ -139,6 +139,8 @@
   const toggleLangBtn = document.getElementById('toggleLangBtn');
   const toggleFontSizeBtn = document.getElementById('toggleFontSizeBtn');
   const toggleBubbleColorBtn = document.getElementById('toggleBubbleColorBtn');
+  const toggleNotifSoundBtn = document.getElementById('toggleNotifSoundBtn');
+  const toggleNotifVibrateBtn = document.getElementById('toggleNotifVibrateBtn');
   const groupSettingsModal = document.getElementById('groupSettingsModal');
   const closeGroupSettingsBtn = document.getElementById('closeGroupSettingsBtn');
   const editGroupAvatarInput = document.getElementById('editGroupAvatarInput');
@@ -159,6 +161,8 @@
   let currentLang = safeGet('chatlan_lang', 'id');
   let currentFontSize = safeGet('chatlan_font_size', 'normal');
   let currentBubbleColor = safeGet('chatlan_bubble_color', 'default');
+  let currentNotifSound = safeGet('chatlan_notif_sound', '1') === '1';
+  let currentNotifVibrate = safeGet('chatlan_notif_vibrate', '1') === '1';
 
   function applyThemeAndLang() {
     if (currentTheme === 'light') {
@@ -199,6 +203,18 @@
     document.getElementById('webSecurityTitle').textContent = en ? '🔒 App PIN Lock' : '🔒 Kunci PIN Aplikasi';
     document.getElementById('themeSettingLabel').textContent = en ? 'Appearance' : 'Tema Tampilan';
     document.getElementById('langSettingLabel').textContent = en ? 'Language' : 'Bahasa';
+    const notifSoundLbl = document.getElementById('notifSoundSettingLabel');
+    const notifVibLbl = document.getElementById('notifVibrateSettingLabel');
+    if (notifSoundLbl) notifSoundLbl.textContent = en ? '🔔 Notification Sound' : '🔔 Nada Dering Notifikasi';
+    if (notifVibLbl) notifVibLbl.textContent = en ? '📳 Notification Vibration' : '📳 Getar Notifikasi';
+    if (toggleNotifSoundBtn) toggleNotifSoundBtn.textContent = currentNotifSound ? (en ? '🔊 Yes' : '🔊 Ya') : (en ? '🔇 No' : '🔇 Tidak');
+    if (toggleNotifVibrateBtn) toggleNotifVibrateBtn.textContent = currentNotifVibrate ? (en ? '📳 Yes' : '📳 Ya') : (en ? '📴 No' : '📴 Tidak');
+    const apkTitle = document.getElementById('webApkDownloadTitle');
+    const apkSub = document.getElementById('webApkDownloadSub');
+    const apkLink = document.getElementById('downloadApkLink');
+    if (apkTitle) apkTitle.textContent = en ? '📱 Pure Android App (.apk)' : '📱 Aplikasi Android Murni (.apk)';
+    if (apkSub) apkSub.textContent = en ? 'Download directly over WiFi without internet' : 'Unduh langsung lewat WiFi tanpa internet';
+    if (apkLink) apkLink.textContent = en ? '⬇️ Download APK' : '⬇️ Unduh APK';
     document.getElementById('webNetworkTitle').textContent = en ? 'WiFi & LAN IP Network' : 'Jaringan WiFi & IP LAN';
     openCreateGroupBtn.textContent = currentTab === 'contacts'
       ? (en ? '+ Add Contact' : '+ Kontak')
@@ -276,14 +292,36 @@
     toastBanner._t = setTimeout(() => toastBanner.classList.add('hidden'), 3500);
   }
 
+  function playNotificationChime() {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(660, now);
+      osc.frequency.setValueAtTime(880, now + 0.08);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.22);
+    } catch {}
+  }
+
   function notifyNewMessage(msg) {
     if (msg.userId === userId) return;
     const preview = msg.sticker
       ? `Mengirim stiker ${msg.sticker}`
       : (msg.videoUrl ? 'Mengirim video' : (msg.imageUrl ? 'Mengirim foto' : msg.text));
     try {
+      if (currentNotifSound) playNotificationChime();
+      if (currentNotifVibrate && navigator.vibrate) navigator.vibrate([120, 60, 120]);
       if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
-        new Notification(`Chat LAN — ${msg.name}`, { body: preview });
+        new Notification(`Chat LAN — ${msg.name}`, { body: preview, icon: 'icon.png' });
       } else if (msg.roomId !== activeRoomId) {
         showToast(`💬 ${msg.name}: ${preview}`);
       }
@@ -1420,6 +1458,36 @@
       applyThemeAndLang();
     }
   });
+
+  if (toggleNotifSoundBtn) {
+    toggleNotifSoundBtn.addEventListener('click', () => {
+      const next = !currentNotifSound;
+      const en = currentLang === 'en';
+      const msg = en
+        ? (next ? 'Enable notification sound?' : 'Disable notification sound?')
+        : (next ? 'Aktifkan nada dering notifikasi?' : 'Nonaktifkan nada dering notifikasi?');
+      if (confirm(msg)) {
+        currentNotifSound = next;
+        safeSet('chatlan_notif_sound', next ? '1' : '0');
+        applyThemeAndLang();
+      }
+    });
+  }
+
+  if (toggleNotifVibrateBtn) {
+    toggleNotifVibrateBtn.addEventListener('click', () => {
+      const next = !currentNotifVibrate;
+      const en = currentLang === 'en';
+      const msg = en
+        ? (next ? 'Enable notification vibration?' : 'Disable notification vibration?')
+        : (next ? 'Aktifkan getar notifikasi?' : 'Nonaktifkan getar notifikasi?');
+      if (confirm(msg)) {
+        currentNotifVibrate = next;
+        safeSet('chatlan_notif_vibrate', next ? '1' : '0');
+        applyThemeAndLang();
+      }
+    });
+  }
 
   function openGroupSettings() {
     const grp = groupsListData.find((g) => g.id === activeRoomId);

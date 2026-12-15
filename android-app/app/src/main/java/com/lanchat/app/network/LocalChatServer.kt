@@ -220,6 +220,31 @@ class LocalChatServer(
                 method == "GET" && path == "/favicon.png" -> {
                     serveAsset(output, "web/favicon.png", "image/png")
                 }
+                method == "GET" && path == "/download/chat-lan.apk" -> {
+                    val apkFile = File(context.applicationInfo.sourceDir)
+                    if (apkFile.exists() && apkFile.canRead()) {
+                        val header = buildString {
+                            append("HTTP/1.1 200 OK\r\n")
+                            append("Content-Type: application/vnd.android.package-archive\r\n")
+                            append("Content-Disposition: attachment; filename=\"ChatLAN.apk\"\r\n")
+                            append("Content-Length: ${apkFile.length()}\r\n")
+                            append("Access-Control-Allow-Origin: *\r\n")
+                            append("Connection: close\r\n\r\n")
+                        }
+                        output.write(header.toByteArray(Charsets.UTF_8))
+                        apkFile.inputStream().use { fis ->
+                            val buf = ByteArray(32768)
+                            while (true) {
+                                val n = fis.read(buf)
+                                if (n == -1) break
+                                output.write(buf, 0, n)
+                            }
+                        }
+                        output.flush()
+                    } else {
+                        writeHttpResponse(output, 404, "text/plain", "APK not available".toByteArray())
+                    }
+                }
                 method == "GET" && path == "/api/ping" -> {
                     val resp = JSONObject().apply {
                         put("app", "ChatLAN")
@@ -308,7 +333,7 @@ class LocalChatServer(
                 }
             }
             socket.close()
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             runCatching { socket.close() }
         }
     }

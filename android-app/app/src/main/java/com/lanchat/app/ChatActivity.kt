@@ -586,20 +586,26 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
     }
 
     private fun showFullscreenVideo(videoUrl: String) {
-        val fullUrl = if (videoUrl.startsWith("http")) videoUrl else "${ChatClientManager.serverBaseUrl}$videoUrl"
-        val dialog = Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
-        val vv = VideoView(this).apply {
-            layoutParams = ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
-            setVideoURI(Uri.parse(fullUrl))
-            val mc = MediaController(this@ChatActivity)
-            mc.setAnchorView(this)
-            setMediaController(mc)
-            setOnPreparedListener { start() }
+        runCatching {
+            val fullUrl = if (videoUrl.startsWith("http")) videoUrl else "${ChatClientManager.serverBaseUrl}$videoUrl"
+            val dialog = Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+            val vv = VideoView(this).apply {
+                layoutParams = ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+                setVideoURI(Uri.parse(fullUrl))
+                val mc = MediaController(this@ChatActivity)
+                mc.setAnchorView(this)
+                setMediaController(mc)
+                setOnPreparedListener { start() }
+                setOnErrorListener { _, _, _ ->
+                    Toast.makeText(this@ChatActivity, "Video tidak dapat diputar", Toast.LENGTH_SHORT).show()
+                    true
+                }
+            }
+            dialog.setContentView(vv)
+            dialog.show()
         }
-        dialog.setContentView(vv)
-        dialog.show()
     }
 }
