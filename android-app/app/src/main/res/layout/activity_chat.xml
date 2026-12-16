@@ -61,7 +61,7 @@
                 android:id="@+id/tvSubtitleInfo"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="● Terhubung WiFi"
+                android:text="● Obrolan"
                 android:textColor="@color/accent_cyan"
                 android:textSize="11.5sp" />
         </LinearLayout>

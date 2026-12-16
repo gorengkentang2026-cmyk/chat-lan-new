@@ -12,6 +12,8 @@ import android.media.AudioRecord
 import android.media.AudioTrack
 import android.media.MediaRecorder
 import android.media.ToneGenerator
+import android.media.audiofx.AcousticEchoCanceler
+import android.media.audiofx.NoiseSuppressor
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -20,6 +22,7 @@ import android.os.Looper
 import android.text.Editable
 import android.text.TextWatcher
 import android.util.Base64
+import java.util.concurrent.LinkedBlockingQueue
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
@@ -71,6 +74,10 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
     @Volatile private var isMicMuted = false
     private var audioTrack: AudioTrack? = null
     private var audioRecordThread: Thread? = null
+    private var audioPlayThread: Thread? = null
+    private val audioPlayQueue = LinkedBlockingQueue<ByteArray>(50)
+    private var echoCanceler: AcousticEchoCanceler? = null
+    private var noiseSuppressor: NoiseSuppressor? = null
     private var pendingCallAction: (() -> Unit)? = null
 
     private val recordAudioPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -188,7 +195,7 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
         ChatClientManager.markRoomAsRead(roomId)
 
         binding.tvRoomTitle.text = roomTitle
-        binding.tvSubtitleInfo.text = if (roomId.startsWith("dm_")) "🔒 Chat Privat 1-on-1" else "● Terhubung WiFi LAN • Ketuk ikon untuk pengaturan grup"
+        binding.tvSubtitleInfo.text = if (roomId.startsWith("dm_")) "🔒 Chat Privat" else "● Ketuk ikon untuk pengaturan grup"
         binding.btnOnlineUsers.text = "👥 ${ChatClientManager.onlineUsers.size}"
 
         refreshHeaderAvatar()
@@ -336,7 +343,7 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
 
     override fun onStatusChanged(statusText: String) {
         runOnUiThread {
-            binding.tvSubtitleInfo.text = if (roomId.startsWith("dm_")) "🔒 Chat Privat • $statusText" else statusText
+            binding.tvSubtitleInfo.text = if (roomId.startsWith("dm_")) "🔒 Chat Privat" else "● Ketuk ikon untuk pengaturan grup"
         }
     }
 
@@ -457,6 +464,11 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
         actions.add(AppStrings.tr(this, "change_group_photo"))
         callbacks.add { pickGroupAvatarLauncher.launch("image/*") }
 
+        if (isAdmin || groupObj?.members?.contains(ChatClientManager.userId) == true) {
+            actions.add(AppStrings.tr(this, "invite_member_action"))
+            callbacks.add { showAdminInviteDialog() }
+        }
+
         if (isAdmin) {
             actions.add("🗑 Hapus Foto Profil Grup")
             callbacks.add {
@@ -470,8 +482,6 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
                     .setNegativeButton(AppStrings.tr(this, "cancel"), null)
                     .show()
             }
-            actions.add(AppStrings.tr(this, "invite_member_action"))
-            callbacks.add { showAdminInviteDialog() }
 
             actions.add("🚫 Keluarkan Anggota")
             callbacks.add { showRemoveMemberDialog() }
@@ -549,7 +559,10 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
             Toast.makeText(this, "Belum ada user lain", Toast.LENGTH_SHORT).show()
             return
         }
-        val names = candidates.map { it.name }.toTypedArray()
+        val names = candidates.map { u ->
+            val badge = if (u.platform == "android") "📱 Android" else "🌐 Browser/PC"
+            "${u.name} ($badge)"
+        }.toTypedArray()
         AlertDialog.Builder(this)
             .setTitle("Pilih Admin Grup Baru")
             .setItems(names) { _, which ->
@@ -579,7 +592,10 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
             return
         }
 
-        val names = candidates.map { it.name }.toTypedArray()
+        val names = candidates.map { u ->
+            val badge = if (u.platform == "android") "📱 Android" else "🌐 Browser/PC"
+            "${u.name} ($badge)"
+        }.toTypedArray()
         AlertDialog.Builder(this)
             .setTitle("Undang Anggota ke Grup")
             .setItems(names) { _, which ->
@@ -1011,19 +1027,20 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
     private fun startAudioStreaming(peerUid: String) {
         stopAudioStreaming()
         isAudioStreaming = true
+        audioPlayQueue.clear()
         runCatching {
             val am = getSystemService(AUDIO_SERVICE) as AudioManager
             am.mode = AudioManager.MODE_IN_COMMUNICATION
             am.isSpeakerphoneOn = true
         }
         val sampleRate = 16000
-        val outMin = AudioTrack.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT).coerceAtLeast(2560)
+        val outMin = AudioTrack.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT).coerceAtLeast(5120)
         runCatching {
             audioTrack = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 AudioTrack.Builder()
                     .setAudioAttributes(
                         AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
                             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                             .build()
                     )
@@ -1040,7 +1057,7 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
             } else {
                 @Suppress("DEPRECATION")
                 AudioTrack(
-                    AudioManager.STREAM_MUSIC,
+                    AudioManager.STREAM_VOICE_CALL,
                     sampleRate,
                     AudioFormat.CHANNEL_OUT_MONO,
                     AudioFormat.ENCODING_PCM_16BIT,
@@ -1052,17 +1069,28 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
                 play()
             }
         }
+        audioPlayThread = Thread {
+            try {
+                while (isAudioStreaming) {
+                    val pkt = audioPlayQueue.take()
+                    if (!isAudioStreaming) break
+                    audioTrack?.write(pkt, 0, pkt.size)
+                }
+            } catch (_: InterruptedException) {
+            } catch (_: Throwable) {
+            }
+        }.apply { start() }
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             pendingCallAction = { startAudioStreaming(peerUid) }
             recordAudioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
             return
         }
         audioRecordThread = Thread {
-            val inMin = AudioRecord.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT).coerceAtLeast(2560)
+            val inMin = AudioRecord.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT).coerceAtLeast(5120)
             var recorder: AudioRecord? = null
             try {
                 recorder = AudioRecord(
-                    MediaRecorder.AudioSource.MIC,
+                    MediaRecorder.AudioSource.VOICE_COMMUNICATION,
                     sampleRate,
                     AudioFormat.CHANNEL_IN_MONO,
                     AudioFormat.ENCODING_PCM_16BIT,
@@ -1071,7 +1099,7 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
                 if (recorder.state != AudioRecord.STATE_INITIALIZED) {
                     recorder.release()
                     recorder = AudioRecord(
-                        MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+                        MediaRecorder.AudioSource.MIC,
                         sampleRate,
                         AudioFormat.CHANNEL_IN_MONO,
                         AudioFormat.ENCODING_PCM_16BIT,
@@ -1079,8 +1107,16 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
                     )
                 }
                 if (recorder.state != AudioRecord.STATE_INITIALIZED) return@Thread
+                runCatching {
+                    if (AcousticEchoCanceler.isAvailable()) {
+                        echoCanceler = AcousticEchoCanceler.create(recorder.audioSessionId)?.apply { enabled = true }
+                    }
+                    if (NoiseSuppressor.isAvailable()) {
+                        noiseSuppressor = NoiseSuppressor.create(recorder.audioSessionId)?.apply { enabled = true }
+                    }
+                }
                 recorder.startRecording()
-                val buf = ByteArray(1280)
+                val buf = ByteArray(2560)
                 while (isAudioStreaming) {
                     val read = recorder.read(buf, 0, buf.size)
                     if (read > 0 && !isMicMuted) {
@@ -1097,6 +1133,8 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
             } catch (_: SecurityException) {
             } catch (_: Throwable) {
             } finally {
+                runCatching { echoCanceler?.release(); echoCanceler = null }
+                runCatching { noiseSuppressor?.release(); noiseSuppressor = null }
                 runCatching { recorder?.stop() }
                 runCatching { recorder?.release() }
             }
@@ -1107,6 +1145,11 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
         isAudioStreaming = false
         runCatching { audioRecordThread?.interrupt() }
         audioRecordThread = null
+        runCatching { audioPlayThread?.interrupt() }
+        audioPlayThread = null
+        audioPlayQueue.clear()
+        runCatching { echoCanceler?.release(); echoCanceler = null }
+        runCatching { noiseSuppressor?.release(); noiseSuppressor = null }
         runCatching { audioTrack?.stop() }
         runCatching { audioTrack?.release() }
         audioTrack = null
@@ -1120,7 +1163,8 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
         if (!isAudioStreaming) return
         runCatching {
             val bytes = Base64.decode(base64Pcm, Base64.NO_WRAP)
-            audioTrack?.write(bytes, 0, bytes.size)
+            if (audioPlayQueue.remainingCapacity() == 0) audioPlayQueue.poll()
+            audioPlayQueue.offer(bytes)
         }
     }
 }

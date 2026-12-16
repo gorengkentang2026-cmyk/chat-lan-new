@@ -157,7 +157,7 @@ object ChatClientManager {
             runCatching {
                 val svcIntent = Intent(appCtx, ChatHostService::class.java).apply {
                     action = ChatHostService.ACTION_START
-                    putExtra(ChatHostService.EXTRA_ROOM_NAME, "Chat LAN ($displayName)")
+                    putExtra(ChatHostService.EXTRA_ROOM_NAME, "RDA Messenger ($displayName)")
                     putExtra(ChatHostService.EXTRA_PORT, port)
                 }
                 ContextCompat.startForegroundService(appCtx, svcIntent)
@@ -425,6 +425,14 @@ object ChatClientManager {
     }
 
     fun inviteToGroup(groupId: String, targetUserId: String) {
+        val idx = groupsList.indexOfFirst { it.id == groupId }
+        if (idx >= 0) {
+            val g = groupsList[idx]
+            if (!g.members.contains(targetUserId)) {
+                groupsList[idx] = g.copy(members = g.members + targetUserId)
+                listeners.forEach { it.onStateUpdated() }
+            }
+        }
         val payload = JSONObject().apply {
             put("type", "invite_to_group")
             put("groupId", groupId)

@@ -355,7 +355,7 @@
       if (currentNotifSound) playNotificationChime();
       if (currentNotifVibrate && navigator.vibrate) navigator.vibrate([120, 60, 120]);
       if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
-        new Notification(`Chat LAN — ${msg.name}`, { body: preview, icon: 'icon.png' });
+        new Notification(`RDA Messenger — ${msg.name}`, { body: preview, icon: '/favicon.png' });
       } else if (msg.roomId !== activeRoomId) {
         showToast(`💬 ${msg.name}: ${preview}`);
       }
@@ -902,7 +902,7 @@
     } else {
       headerAvatarWrap.classList.add('hidden');
     }
-    if (grp && grp.adminId === userId) {
+    if (grp && (grp.adminId === userId || (grp.members || []).includes(userId))) {
       inviteMemberBtn.classList.remove('hidden');
     } else {
       inviteMemberBtn.classList.add('hidden');
@@ -913,7 +913,7 @@
       const banner = document.createElement('div');
       banner.className = 'welcome-banner';
       banner.innerHTML = `<div class="welcome-icon">💬</div>
-        <h4>Selamat datang di Chat LAN</h4>
+        <h4>Selamat datang di RDA Messenger</h4>
         <p>Buat grup baru (Terbuka atau Pakai PIN) atau pilih kontak di samping untuk mulai mengobrol.</p>`;
       messagesContainer.appendChild(banner);
       renderConversations();
@@ -1232,7 +1232,7 @@
     if (savedPin) {
       let okPin = false;
       while (!okPin) {
-        const entered = prompt('🔒 Masukkan PIN keamanan Chat LAN:');
+        const entered = prompt('🔒 Masukkan PIN keamanan RDA Messenger:');
         if (entered === savedPin) okPin = true;
         else alert('PIN salah!');
       }
@@ -1262,7 +1262,7 @@
 
   inviteMemberBtn.addEventListener('click', () => {
     const grp = groupsListData.find((g) => g.id === activeRoomId);
-    if (!grp || grp.adminId !== userId) return;
+    if (!grp || (grp.adminId !== userId && !(grp.members || []).includes(userId))) return;
     const allContacts = [...usersListData, ...knownUsersData].filter((u, idx, arr) =>
       u.userId && u.userId !== userId && !(grp.members || []).includes(u.userId) &&
       arr.findIndex((x) => x.userId === u.userId) === idx
@@ -1271,12 +1271,17 @@
       alert(currentLang === 'en' ? 'All contacts are already in this group.' : 'Semua kontak sudah ada di grup ini.');
       return;
     }
-    const listStr = allContacts.map((u, i) => `${i + 1}. ${u.name}`).join('\n');
+    const listStr = allContacts.map((u, i) => {
+      const badge = u.platform === 'android' ? '📱 Android' : '🌐 Browser/PC';
+      return `${i + 1}. ${u.name} (${badge})`;
+    }).join('\n');
     const choice = prompt(`${currentLang === 'en' ? 'Enter number to invite:' : 'Masukkan nomor kontak untuk diundang:'}\n${listStr}`);
     const idx = parseInt(choice, 10) - 1;
     if (!isNaN(idx) && allContacts[idx] && ws && ws.readyState === WebSocket.OPEN) {
+      if (!grp.members) grp.members = [];
+      grp.members.push(allContacts[idx].userId);
       ws.send(JSON.stringify({ type: 'invite_to_group', groupId: grp.id, targetUserId: allContacts[idx].userId }));
-      showToast(`${allContacts[idx].name} diundang ke grup`);
+      showToast(`${allContacts[idx].name} ditambahkan ke grup`);
     }
   });
 

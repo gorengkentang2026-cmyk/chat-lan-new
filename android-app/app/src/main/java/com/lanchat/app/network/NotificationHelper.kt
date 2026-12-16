@@ -54,7 +54,7 @@ object NotificationHelper {
             if (nm.getNotificationChannel(chId) == null) {
                 val ch = NotificationChannel(
                     chId,
-                    "Pesan Chat LAN",
+                    "Pesan RDA Messenger",
                     NotificationManager.IMPORTANCE_HIGH
                 ).apply {
                     enableLights(true)
@@ -72,7 +72,7 @@ object NotificationHelper {
                     } else {
                         setSound(null, null)
                     }
-                    description = "Notifikasi pesan masuk Chat LAN"
+                    description = "Notifikasi pesan masuk RDA Messenger"
                 }
                 nm.createNotificationChannel(ch)
             }
@@ -87,7 +87,7 @@ object NotificationHelper {
             if (nm.getNotificationChannel(chId) == null) {
                 val ch = NotificationChannel(
                     chId,
-                    "Panggilan Masuk Chat LAN",
+                    "Panggilan Masuk RDA Messenger",
                     NotificationManager.IMPORTANCE_HIGH
                 ).apply {
                     enableLights(true)
@@ -188,7 +188,7 @@ object NotificationHelper {
             val builder = NotificationCompat.Builder(context, chId)
                 .setSmallIcon(R.mipmap.ic_launcher)
                 .setLargeIcon(largeBmp)
-                .setContentTitle(msg.name.ifBlank { "Chat LAN" })
+                .setContentTitle(msg.name.ifBlank { "RDA Messenger" })
                 .setContentText(body)
                 .setCategory(NotificationCompat.CATEGORY_MESSAGE)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)

@@ -92,7 +92,7 @@ class LocalChatServer(
         }
     }
 
-    var hostName: String = "Chat LAN"
+    var hostName: String = "RDA Messenger"
         private set
 
     data class ClientSession(
@@ -226,7 +226,7 @@ class LocalChatServer(
                         val header = buildString {
                             append("HTTP/1.1 200 OK\r\n")
                             append("Content-Type: application/vnd.android.package-archive\r\n")
-                            append("Content-Disposition: attachment; filename=\"ChatLAN.apk\"\r\n")
+                            append("Content-Disposition: attachment; filename=\"RDAMessenger.apk\"\r\n")
                             append("Content-Length: ${apkFile.length()}\r\n")
                             append("Access-Control-Allow-Origin: *\r\n")
                             append("Connection: close\r\n\r\n")
@@ -247,7 +247,7 @@ class LocalChatServer(
                 }
                 method == "GET" && path == "/api/ping" -> {
                     val resp = JSONObject().apply {
-                        put("app", "ChatLAN")
+                        put("app", "RDAMessenger")
                         put("hostName", hostName)
                         put("online", wsClients.count { it.userId.isNotEmpty() })
                     }.toString()
@@ -468,7 +468,7 @@ class LocalChatServer(
                 val gId = json.optString("groupId", "")
                 val targetUid = json.optString("targetUserId", "")
                 val target = groups.firstOrNull { it.optString("id") == gId }
-                if (target != null && target.optString("adminId") == session.userId && targetUid.isNotEmpty()) {
+                if (target != null && (target.optString("adminId") == session.userId || isGroupMember(gId, session.userId)) && targetUid.isNotEmpty()) {
                     addMemberToGroup(target, targetUid)
                     saveServerGroups()
                     broadcastGroups()
@@ -478,7 +478,7 @@ class LocalChatServer(
                         put("text", "${session.name} mengundang anggota baru ke grup")
                         put("timestamp", System.currentTimeMillis())
                     }.toString()
-                    broadcastAll(inviteNotice)
+                    sendToRoom(gId, inviteNotice)
                 }
             }
             "remove_from_group" -> {

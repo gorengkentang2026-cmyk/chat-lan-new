@@ -308,7 +308,7 @@ def handle_client(conn):
                         gid = data.get("groupId", "")
                         target_uid = data.get("targetUserId", "")
                         target = next((g for g in groups if g.get("id") == gid), None)
-                        if target and target.get("adminId") == session["userId"] and target_uid:
+                        if target and (target.get("adminId") == session["userId"] or is_group_member(gid, session["userId"])) and target_uid:
                             if target_uid not in target.setdefault("members", []):
                                 target["members"].append(target_uid)
                             broadcast_json({"type": "groups", "groups": public_groups()})
@@ -515,7 +515,7 @@ def handle_client(conn):
                 hdr = (
                     "HTTP/1.1 200 OK\r\n"
                     "Content-Type: application/vnd.android.package-archive\r\n"
-                    'Content-Disposition: attachment; filename="ChatLAN.apk"\r\n'
+                    'Content-Disposition: attachment; filename="RDAMessenger.apk"\r\n'
                     f"Content-Length: {len(data_bytes)}\r\n"
                     "Access-Control-Allow-Origin: *\r\n"
                     "Connection: close\r\n\r\n"
@@ -525,17 +525,17 @@ def handle_client(conn):
                 # Redirect to GitHub Actions/Releases if local APK not placed in pc-host/chat-lan.apk
                 html = (
                     "<html><body style='font-family:sans-serif;background:#090b14;color:#fff;padding:30px;'>"
-                    "<h2>Download Chat LAN Android (.apk)</h2>"
+                    "<h2>Download RDA Messenger Android (.apk)</h2>"
                     "<p>Letakkan file <code>chat-lan.apk</code> di folder <code>pc-host/</code> untuk download offline tanpa internet, "
                     "atau unduh build terbaru dari GitHub Actions:</p>"
-                    "<p><a style='color:#00d2ff;' href='https://github.com/gorengkentang2026-cmyk/chat-lan-new/actions'>Buka GitHub Actions Chat LAN</a></p>"
+                    "<p><a style='color:#00d2ff;' href='https://github.com/gorengkentang2026-cmyk/chat-lan-new/actions'>Buka GitHub Actions RDA Messenger</a></p>"
                     "</body></html>"
                 ).encode("utf-8")
                 send_http(conn, 200, "text/html; charset=utf-8", html)
         elif method == "GET" and path == "/api/ping":
             ping_obj = {
-                "app": "ChatLAN",
-                "hostName": "Chat LAN PC",
+                "app": "RDAMessenger",
+                "hostName": "RDA Messenger PC",
                 "online": len(build_users_list()),
             }
             send_http(conn, 200, "application/json", json.dumps(ping_obj).encode("utf-8"))
@@ -611,7 +611,7 @@ def udp_discovery_loop():
             data, addr = sock.recvfrom(1024)
             if data.decode("utf-8", errors="ignore").strip() == "LANCHAT_DISCOVER":
                 count = len(build_users_list())
-                reply = f"LANCHAT_HOST|Chat LAN PC|{PORT}|{count}".encode("utf-8")
+                reply = f"LANCHAT_HOST|RDA Messenger PC|{PORT}|{count}".encode("utf-8")
                 sock.sendto(reply, addr)
         except Exception:
             pass
@@ -620,7 +620,7 @@ def udp_discovery_loop():
 if __name__ == "__main__":
     ip = get_local_ip()
     print("==========================================")
-    print("  Chat LAN Server (Offline WiFi)")
+    print("  RDA Messenger Server (Offline WiFi)")
     print(f"  Buka di Browser : http://{ip}:{PORT}")
     print(f"  IP untuk Android: {ip}")
     print("==========================================")

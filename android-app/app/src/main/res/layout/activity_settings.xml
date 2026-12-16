@@ -763,7 +763,7 @@
                 android:layout_height="wrap_content"
                 android:layout_gravity="center_horizontal"
                 android:layout_marginTop="20dp"
-                android:text="Chat LAN v1.0"
+                android:text="RDA Messenger v1.0"
                 android:textColor="@color/text_muted"
                 android:textSize="12sp" />
         </LinearLayout>

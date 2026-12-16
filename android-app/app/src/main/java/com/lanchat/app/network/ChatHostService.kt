@@ -54,7 +54,7 @@ class ChatHostService : Service() {
 
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(com.lanchat.app.R.mipmap.ic_launcher)
-            .setContentTitle("Chat LAN Host Aktif")
+            .setContentTitle("RDA Messenger Aktif")
             .setContentText("Server WiFi aktif • ${UdpDiscovery.getLocalWifiIpAddress()}:$port")
             .setOngoing(true)
             .setContentIntent(pi)
@@ -102,7 +102,7 @@ class ChatHostService : Service() {
 
     private fun createChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val ch = NotificationChannel(CHANNEL_ID, "Chat LAN Host Service", NotificationManager.IMPORTANCE_LOW)
+            val ch = NotificationChannel(CHANNEL_ID, "RDA Messenger Service", NotificationManager.IMPORTANCE_LOW)
             getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
         }
     }
