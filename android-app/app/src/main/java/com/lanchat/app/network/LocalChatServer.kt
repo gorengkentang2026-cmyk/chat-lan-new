@@ -398,7 +398,12 @@ class LocalChatServer(
                 val visibleHistory = JSONArray()
                 messageHistory.forEach { msg ->
                     val rId = msg.optString("roomId", "")
-                    if (!rId.startsWith("dm_") || isDmParticipant(rId, session.userId)) {
+                    val canSee = when {
+                        rId.startsWith("dm_") -> isDmParticipant(rId, session.userId)
+                        rId.startsWith("grp_") -> isGroupMember(rId, session.userId)
+                        else -> true
+                    }
+                    if (canSee) {
                         visibleHistory.put(msg)
                     }
                 }
@@ -567,11 +572,7 @@ class LocalChatServer(
                     messageHistory.removeAt(0)
                 }
                 saveServerHistory()
-                if (roomId.startsWith("dm_")) {
-                    sendToDmParticipants(roomId, msg.toString())
-                } else {
-                    broadcastAll(msg.toString())
-                }
+                sendToRoom(roomId, msg.toString())
             }
             "mark_read" -> {
                 val roomId = json.optString("roomId", "")
@@ -598,11 +599,7 @@ class LocalChatServer(
                             put("readerId", readerId)
                             put("messageIds", readIds)
                         }.toString()
-                        if (roomId.startsWith("dm_")) {
-                            sendToDmParticipants(roomId, resp)
-                        } else {
-                            broadcastAll(resp)
-                        }
+                        sendToRoom(roomId, resp)
                     }
                 }
             }
@@ -610,19 +607,22 @@ class LocalChatServer(
                 val msgId = json.optString("messageId", "")
                 val roomId = json.optString("roomId", "general")
                 val target = messageHistory.firstOrNull { it.optString("id") == msgId }
-                if (target != null && target.optString("userId") == session.userId) {
-                    messageHistory.remove(target)
-                    saveServerHistory()
+                val grp = groups[roomId]
+                val isGroupAdmin = grp != null && grp.optString("adminId") == session.userId
+                val canDelete = target == null ||
+                    target.optString("userId") == session.userId ||
+                    isGroupAdmin
+                if (canDelete && msgId.isNotEmpty()) {
+                    if (target != null) {
+                        messageHistory.remove(target)
+                        saveServerHistory()
+                    }
                     val resp = JSONObject().apply {
                         put("type", "delete_message")
                         put("messageId", msgId)
                         put("roomId", roomId)
                     }.toString()
-                    if (roomId.startsWith("dm_")) {
-                        sendToDmParticipants(roomId, resp)
-                    } else {
-                        broadcastAll(resp)
-                    }
+                    sendToRoom(roomId, resp)
                 }
             }
             "react_message" -> {
@@ -659,22 +659,46 @@ class LocalChatServer(
                             put("roomId", roomId)
                             put("reactions", reactions)
                         }.toString()
-                        if (roomId.startsWith("dm_")) {
-                            sendToDmParticipants(roomId, resp)
-                        } else {
-                            broadcastAll(resp)
-                        }
+                        sendToRoom(roomId, resp)
                     }
                 }
             }
             "typing" -> {
                 val roomId = json.optString("roomId", "general")
-                if (roomId.startsWith("dm_")) {
-                    sendToDmParticipants(roomId, json.toString())
-                } else {
-                    broadcastAll(json.toString())
+                sendToRoom(roomId, json.toString())
+            }
+            "call_signal" -> {
+                val targetUid = json.optString("targetUserId", "")
+                val roomId = json.optString("roomId", "")
+                json.put("fromUserId", session.userId)
+                json.put("fromName", session.name)
+                if (targetUid.isNotEmpty()) {
+                    wsClients.filter { it.userId == targetUid }.forEach { sendText(it, json.toString()) }
+                } else if (roomId.isNotEmpty()) {
+                    sendToRoom(roomId, json.toString())
                 }
             }
+        }
+    }
+
+    private fun isGroupMember(groupId: String, uid: String): Boolean {
+        if (uid.isBlank()) return false
+        val grp = groups[groupId] ?: return false
+        if (grp.optString("adminId") == uid) return true
+        val members = grp.optJSONArray("members") ?: return false
+        for (i in 0 until members.length()) {
+            if (members.optString(i) == uid) return true
+        }
+        return false
+    }
+
+    private fun sendToRoom(roomId: String, payload: String) {
+        when {
+            roomId.startsWith("dm_") -> sendToDmParticipants(roomId, payload)
+            roomId.startsWith("grp_") -> {
+                wsClients.filter { isGroupMember(roomId, it.userId) }.forEach { sendText(it, payload) }
+            }
+            else -> broadcastAll(payload)
         }
     }
 

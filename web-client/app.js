@@ -94,12 +94,13 @@
   const messageInput = document.getElementById('messageInput');
   const attachPlusBtn = document.getElementById('attachPlusBtn');
   const attachMenuPopup = document.getElementById('attachMenuPopup');
+  const menuTakePhotoBtn = document.getElementById('menuTakePhotoBtn');
   const menuPickMediaBtn = document.getElementById('menuPickMediaBtn');
-  const menuPickStickerBtn = document.getElementById('menuPickStickerBtn');
-  const menuPickMentionBtn = document.getElementById('menuPickMentionBtn');
+  const cameraCaptureInput = document.getElementById('cameraCaptureInput');
   const chatImageInput = document.getElementById('chatImageInput');
-  const stickerPanel = document.getElementById('stickerPanel');
   const mentionPopup = document.getElementById('mentionPopup');
+  const webCallBtn = document.getElementById('webCallBtn');
+  const deleteWebAvatarBtn = document.getElementById('deleteWebAvatarBtn');
 
   const replyBar = document.getElementById('replyBar');
   const replyTargetName = document.getElementById('replyTargetName');
@@ -222,8 +223,9 @@
     searchChatInput.placeholder = en ? '🔍 Search chats, groups, or users...' : '🔍 Cari obrolan, grup, atau pengguna...';
     messageInput.placeholder = en ? 'Type a message...' : 'Ketik pesan...';
     webGuideBody.textContent = en
-      ? '1. ANDROID: Connect all phones to the same WiFi/Hotspot (no internet needed).\n2. BROWSER: Open the Web Browser Address from Account Description in Chrome/Safari.\n3. PC HOST: Run pc-host/start-pc-host.bat (python pc-host/server.py).\n4. CONTACTS & GROUPS: Users on the same WiFi appear automatically, or tap + Add Contact in Contacts tab. Swipe right to Reply; long-press for Reactions/Copy/Delete.'
-      : '1. ANDROID: Hubungkan semua HP ke WiFi/Hotspot yang sama (tanpa internet).\n2. BROWSER: Buka Alamat Web Browser dari Deskripsi Akun di Chrome/Safari.\n3. PC HOST: Jalankan pc-host/start-pc-host.bat (python pc-host/server.py).\n4. KONTAK & GRUP: User di WiFi sama muncul otomatis, atau ketuk + Kontak di tab Kontak. Geser kanan untuk Balas; tekan lama untuk Reaksi/Salin/Hapus.';
+      ? '1. ANDROID: Connect all phones to the same WiFi/Hotspot (no internet needed).\n2. BROWSER & APK: Open the Web Browser Address from Settings, or tap Download APK in Settings.\n3. PC HOST: Run pc-host/start-pc-host.bat (python pc-host/server.py).\n4. CAMERA, @MENTION & DRAFT: Tap + to take a photo directly with Camera; type @ to pick a contact; unsent messages are auto-saved as Drafts.\n5. CALL / MISKOL & GROUP EDIT: Tap 📞 to call (unanswered calls log as Miskol). Tap group header to edit group settings with confirmation. Deleting a message removes it for everyone.'
+      : '1. ANDROID: Hubungkan semua HP ke WiFi/Hotspot yang sama (tanpa internet).\n2. BROWSER & APK: Buka Alamat Web Browser dari Pengaturan, atau klik Unduh APK di menu Pengaturan.\n3. PC HOST: Jalankan pc-host/start-pc-host.bat (python pc-host/server.py).\n4. KAMERA, @MENTION & DRAFT: Ketuk + untuk foto kamera langsung; ketik @ untuk pilih kontak; pesan yang belum terkirim otomatis tersimpan sebagai Draft.\n5. TELFON / MISKOL & EDIT GRUP: Ketuk 📞 untuk menelepon (panggilan tak terjawab tercatat sebagai Miskol). Ketuk header grup untuk edit pengaturan grup. Hapus pesan otomatis terhapus di semua perangkat.';
+    if (deleteWebAvatarBtn) deleteWebAvatarBtn.textContent = en ? '🗑 Remove Photo' : '🗑 Hapus Foto Profil';
   }
   applyThemeAndLang();
 
@@ -252,38 +254,66 @@
   webNetworkHost.textContent = window.location.host;
 
   // Build Sticker Panel
-  STICKERS.forEach((st) => {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'sticker-item';
-    btn.textContent = st;
-    btn.addEventListener('click', () => {
-      if (!ws || ws.readyState !== WebSocket.OPEN) return;
-      sendChatPayload({ sticker: st });
-      stickerPanel.classList.add('hidden');
-    });
-    stickerPanel.appendChild(btn);
-  });
-
   attachPlusBtn.addEventListener('click', () => {
     attachMenuPopup.classList.toggle('hidden');
-    stickerPanel.classList.add('hidden');
   });
+  if (menuTakePhotoBtn && cameraCaptureInput) {
+    menuTakePhotoBtn.addEventListener('click', () => {
+      attachMenuPopup.classList.add('hidden');
+      cameraCaptureInput.click();
+    });
+    cameraCaptureInput.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const dt = new DataTransfer();
+      dt.items.add(file);
+      chatImageInput.files = dt.files;
+      chatImageInput.dispatchEvent(new Event('change'));
+      cameraCaptureInput.value = '';
+    });
+  }
   menuPickMediaBtn.addEventListener('click', () => {
     attachMenuPopup.classList.add('hidden');
     chatImageInput.click();
   });
-  menuPickStickerBtn.addEventListener('click', () => {
-    attachMenuPopup.classList.add('hidden');
-    stickerPanel.classList.toggle('hidden');
-  });
-  menuPickMentionBtn.addEventListener('click', () => {
-    attachMenuPopup.classList.add('hidden');
-    const val = messageInput.value;
-    messageInput.value = (val && !val.endsWith(' ')) ? `${val} @` : `${val}@`;
-    messageInput.focus();
-    messageInput.dispatchEvent(new Event('input'));
-  });
+
+  if (webCallBtn) {
+    webCallBtn.addEventListener('click', () => {
+      if (!activeRoomId || !ws || ws.readyState !== WebSocket.OPEN) return;
+      playNotificationChime();
+      ws.send(JSON.stringify({
+        type: 'call_signal',
+        action: 'invite',
+        roomId: activeRoomId,
+        targetUserId: activeTargetUserId || ''
+      }));
+      const cancelCall = !confirm(`📞 Memanggil ${activeRoomTitle.textContent}...\nKlik OK untuk tetap menunggu, atau Cancel untuk batalkan (Miskol).`);
+      if (cancelCall) {
+        ws.send(JSON.stringify({
+          type: 'call_signal',
+          action: 'end',
+          roomId: activeRoomId,
+          targetUserId: activeTargetUserId || ''
+        }));
+        sendChatPayload({ text: '📞 Panggilan tak terjawab (Miskol)' });
+      }
+    });
+  }
+
+  if (deleteWebAvatarBtn) {
+    deleteWebAvatarBtn.addEventListener('click', () => {
+      const msg = currentLang === 'en' ? 'Remove your profile photo?' : 'Yakin ingin menghapus foto profil?';
+      if (!confirm(msg)) return;
+      myAvatarUrl = '';
+      safeSet('chatlan_avatar', '');
+      renderAvatarElement(myAvatarWrap, myName, '');
+      renderAvatarElement(settingsAvatarWrap, myName, '');
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'update_profile', userId, name: myName, avatarUrl: '' }));
+      }
+      showToast(currentLang === 'en' ? 'Profile photo removed' : 'Foto profil dihapus');
+    });
+  }
 
   function showToast(text) {
     toastBanner.textContent = text;
@@ -655,7 +685,7 @@
           roomId: g.id,
           title: `${lockMark}${g.name}`,
           rawName: g.name,
-          subtitle: formatLastMessage(last, g.hasPin ? 'Grup Pakai PIN' : 'Grup Terbuka'),
+          subtitle: safeGet('chatlan_draft_' + g.id, '') ? `📝 [Draft] ${safeGet('chatlan_draft_' + g.id, '')}` : formatLastMessage(last, g.hasPin ? 'Grup Pakai PIN' : 'Grup Terbuka'),
           avatarUrl: g.avatarUrl || '',
           isGroup: true,
           groupObj: g,
@@ -676,7 +706,7 @@
             roomId: dmId,
             title: u.name,
             rawName: u.name,
-            subtitle: formatLastMessage(last, isOnline ? `● Online (${u.platform})` : 'Ketuk untuk chat privat'),
+            subtitle: safeGet('chatlan_draft_' + dmId, '') ? `📝 [Draft] ${safeGet('chatlan_draft_' + dmId, '')}` : formatLastMessage(last, isOnline ? `● Online (${u.platform})` : 'Ketuk untuk chat privat'),
             avatarUrl: u.avatarUrl || '',
             isGroup: false,
             isOnline,
@@ -844,6 +874,8 @@
     activeRoomId = roomId;
     activeTargetUserId = targetUserId || '';
     unreadByRoom[roomId] = 0;
+    const savedDraft = safeGet('chatlan_draft_' + roomId, '');
+    if (messageInput) messageInput.value = savedDraft;
     activeRoomTitle.textContent = title || 'Pilih Obrolan';
     typingIndicator.textContent = subtitle || 'Buat grup atau pilih kontak';
 
@@ -916,13 +948,6 @@
         if (data.type === 'error') {
           alert(data.message);
         } else if (data.type === 'history') {
-          (data.messages || []).forEach((m) => {
-            const rId = m.roomId || 'general';
-            if (!messagesByRoom[rId]) messagesByRoom[rId] = [];
-            if (!m.id || !messagesByRoom[rId].some((x) => x.id === m.id)) {
-              messagesByRoom[rId].push(m);
-            }
-          });
           if (data.groups) {
             groupsListData = data.groups.filter((g) => g.id !== 'general');
           }
@@ -930,6 +955,17 @@
           (data.allAccounts || usersListData).forEach((u) => {
             const idx = knownUsersData.findIndex((k) => k.userId === u.userId);
             if (idx >= 0) knownUsersData[idx] = u; else knownUsersData.push(u);
+          });
+          (data.messages || []).forEach((m) => {
+            const rId = m.roomId || 'general';
+            if (rId.startsWith('grp_')) {
+              const g = groupsListData.find((x) => x.id === rId);
+              if (!g || (g.adminId !== userId && !(g.members || []).includes(userId))) return;
+            }
+            if (!messagesByRoom[rId]) messagesByRoom[rId] = [];
+            if (!m.id || !messagesByRoom[rId].some((x) => x.id === m.id)) {
+              messagesByRoom[rId].push(m);
+            }
           });
           saveLocalHistory();
           switchRoom(
@@ -983,6 +1019,12 @@
           renderConversations();
         } else if (data.type === 'chat') {
           const rId = data.roomId || 'general';
+          if (rId.startsWith('grp_')) {
+            const g = groupsListData.find((x) => x.id === rId);
+            if (!g || (g.adminId !== userId && !(g.members || []).includes(userId))) {
+              return;
+            }
+          }
           if (!messagesByRoom[rId]) messagesByRoom[rId] = [];
           const existingIdx = data.id ? messagesByRoom[rId].findIndex((x) => x.id === data.id) : -1;
           if (existingIdx >= 0) {
@@ -1042,6 +1084,32 @@
           const el = messagesContainer.querySelector(`[data-msg-id="${data.messageId}"]`);
           if (el) el.remove();
           renderConversations();
+        } else if (data.type === 'call_signal') {
+          if (data.fromUserId && data.fromUserId !== userId) {
+            if (data.action === 'invite') {
+              playNotificationChime();
+              if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+              const accept = confirm(`📞 Panggilan masuk dari ${data.fromName || 'User'}.\nTerima panggilan?`);
+              if (ws && ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({
+                  type: 'call_signal',
+                  action: accept ? 'accept' : 'reject',
+                  roomId: data.roomId || activeRoomId,
+                  targetUserId: data.fromUserId
+                }));
+              }
+              if (accept) {
+                showToast(`📞 Terhubung dengan ${data.fromName || 'User'}`);
+              }
+            } else if (data.action === 'accept') {
+              showToast(`📞 ${data.fromName || 'User'} menerima panggilan`);
+            } else if (data.action === 'reject') {
+              showToast(`📞 ${data.fromName || 'User'} menolak panggilan`);
+              sendChatPayload({ text: '📞 Panggilan tak terjawab (Miskol)' });
+            } else if (data.action === 'end') {
+              showToast('📞 Panggilan berakhir');
+            }
+          }
         } else if (data.type === 'react_message') {
           const rId = data.roomId || 'general';
           const targetMsg = (messagesByRoom[rId] || []).find((m) => m.id === data.messageId);
@@ -1276,10 +1344,13 @@
     if (!text && !pendingImageUrl && !pendingVideoUrl) return;
     sendChatPayload({ text });
     messageInput.value = '';
+    safeSet('chatlan_draft_' + activeRoomId, '');
+    mentionPopup.classList.add('hidden');
     pendingImageUrl = '';
     pendingVideoUrl = '';
     imagePreviewBar.classList.add('hidden');
     sendTyping(false);
+    renderConversations();
   });
 
   function sendTyping(state) {
@@ -1294,10 +1365,16 @@
     typingTimer = setTimeout(() => sendTyping(false), 1800);
 
     const val = messageInput.value;
+    if (activeRoomId) {
+      safeSet('chatlan_draft_' + activeRoomId, val);
+    }
     const match = val.match(/(?:^|\s)@([^\s@]*)$/);
     if (match) {
       const q = match[1].toLowerCase();
-      const candidates = usersListData.filter((u) => u.userId !== userId && u.name.toLowerCase().includes(q));
+      const allCand = [...usersListData, ...knownUsersData].filter((u, idx, arr) =>
+        u.userId && u.userId !== userId && arr.findIndex((x) => x.userId === u.userId) === idx
+      );
+      const candidates = allCand.filter((u) => u.name.toLowerCase().includes(q));
       if (candidates.length > 0) {
         mentionPopup.innerHTML = '';
         candidates.forEach((u) => {
@@ -1513,6 +1590,7 @@
   editGroupAvatarInput.addEventListener('change', async (e) => {
     const file = e.target.files[0];
     if (!file || !activeRoomId) return;
+    if (!confirm('Yakin mengubah foto profil grup ini?')) return;
     try {
       const url = await compressAndUploadImage(file, 400);
       editGroupAvatarPreview.src = url;

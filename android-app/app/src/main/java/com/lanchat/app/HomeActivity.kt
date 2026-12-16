@@ -246,6 +246,50 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
         }
     }
 
+    override fun onCallSignal(json: JSONObject) {
+        if (ChatClientManager.activeChatRoomId != null) return
+        val action = json.optString("action", "")
+        val fromUid = json.optString("fromUserId", "")
+        val fromName = json.optString("fromName", "User")
+        val sigRoom = json.optString("roomId", "")
+        if (fromUid == ChatClientManager.userId || action != "invite") return
+        runOnUiThread {
+            if (isFinishing || isDestroyed) return@runOnUiThread
+            val tg = runCatching {
+                android.media.ToneGenerator(android.media.AudioManager.STREAM_RING, 80).apply {
+                    startTone(android.media.ToneGenerator.TONE_SUP_RINGTONE, 2500)
+                }
+            }.getOrNull()
+            AlertDialog.Builder(this)
+                .setTitle("📞 Panggilan Masuk")
+                .setMessage("$fromName sedang menelepon Anda...")
+                .setCancelable(false)
+                .setPositiveButton("Terima") { _, _ ->
+                    runCatching { tg?.stopTone(); tg?.release() }
+                    val acc = JSONObject().apply {
+                        put("type", "call_signal")
+                        put("action", "accept")
+                        put("roomId", sigRoom)
+                        put("targetUserId", fromUid)
+                    }.toString()
+                    ChatClientManager.sendRawJson(acc)
+                    val targetRoom = sigRoom.ifBlank { ChatClientManager.getDmRoomId(ChatClientManager.userId, fromUid) }
+                    openChatScreen(targetRoom, fromName, fromUid)
+                }
+                .setNegativeButton("Tolak") { _, _ ->
+                    runCatching { tg?.stopTone(); tg?.release() }
+                    val rej = JSONObject().apply {
+                        put("type", "call_signal")
+                        put("action", "reject")
+                        put("roomId", sigRoom)
+                        put("targetUserId", fromUid)
+                    }.toString()
+                    ChatClientManager.sendRawJson(rej)
+                }
+                .show()
+        }
+    }
+
     private fun selectTab(tab: String) {
         currentTab = tab
         binding.fabNewGroup.text = if (tab == "contacts") {
@@ -329,11 +373,13 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
                 val last = msgs.lastOrNull()
                 val lockMark = if (g.hasPin) "🔒 " else ""
                 val defaultSub = if (g.hasPin) "Grup Pakai PIN" else "Grup Terbuka"
+                val draft = ChatClientManager.getDraft(this, g.id)
+                val sub = if (draft.isNotBlank()) "📝 [Draft] $draft" else formatLastMessage(last, defaultSub)
                 list.add(
                     ConversationItem(
                         roomId = g.id,
                         title = "$lockMark${g.name}",
-                        subtitle = formatLastMessage(last, defaultSub),
+                        subtitle = sub,
                         avatarUrl = g.avatarUrl,
                         isGroup = true,
                         isOnline = true,
@@ -351,11 +397,13 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
                     val last = msgs.lastOrNull()
                     val isOnline = onlineIds.contains(u.userId)
                     val defaultSub = if (isOnline) "● Online (${u.platform})" else "Ketuk untuk chat privat"
+                    val draft = ChatClientManager.getDraft(this, dmId)
+                    val sub = if (draft.isNotBlank()) "📝 [Draft] $draft" else formatLastMessage(last, defaultSub)
                     list.add(
                         ConversationItem(
                             roomId = dmId,
                             title = u.name,
-                            subtitle = formatLastMessage(last, defaultSub),
+                            subtitle = sub,
                             avatarUrl = u.avatarUrl,
                             isGroup = false,
                             isOnline = isOnline,

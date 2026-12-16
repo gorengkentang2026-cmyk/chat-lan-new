@@ -52,6 +52,40 @@ object ChatClientManager {
         fun onStatusChanged(statusText: String)
         fun onError(message: String)
         fun onPinResult(groupId: String, ok: Boolean) {}
+        fun onCallSignal(json: JSONObject) {}
+    }
+
+    fun isMemberOfGroup(groupId: String): Boolean {
+        if (!groupId.startsWith("grp_")) return true
+        val grp = groupsList.firstOrNull { it.id == groupId } ?: return false
+        return grp.adminId == userId || grp.members.contains(userId)
+    }
+
+    fun saveDraft(context: Context, roomId: String, text: String) {
+        val prefs = context.getSharedPreferences("chatlan_drafts", Context.MODE_PRIVATE)
+        if (text.isBlank()) {
+            prefs.edit().remove("draft_$roomId").apply()
+        } else {
+            prefs.edit().putString("draft_$roomId", text).apply()
+        }
+    }
+
+    fun getDraft(context: Context, roomId: String): String {
+        val prefs = context.getSharedPreferences("chatlan_drafts", Context.MODE_PRIVATE)
+        return prefs.getString("draft_$roomId", "") ?: ""
+    }
+
+    fun sendDeleteMessage(context: Context, roomId: String, messageId: String) {
+        if (messageId.isBlank()) return
+        messagesByRoom[roomId]?.removeAll { it.id == messageId }
+        ChatStorage.saveMessages(context, messagesByRoom)
+        listeners.forEach { it.onStateUpdated() }
+        val payload = JSONObject().apply {
+            put("type", "delete_message")
+            put("messageId", messageId)
+            put("roomId", roomId)
+        }.toString()
+        sendRawJson(payload)
     }
 
     private val listeners = java.util.concurrent.CopyOnWriteArraySet<Listener>()
@@ -509,11 +543,15 @@ object ChatClientManager {
                 listeners.forEach { it.onError(msg) }
             }
             "history" -> {
+                parseGroups(context, json.optJSONArray("groups"))
+                parseUsers(context, json.optJSONArray("users"))
+                parseAllAccounts(context, json.optJSONArray("allAccounts"))
                 val arr = json.optJSONArray("messages")
                 if (arr != null) {
                     for (i in 0 until arr.length()) {
                         val o = arr.optJSONObject(i) ?: continue
                         val msg = ChatStorage.jsonToMessage(o)
+                        if (msg.roomId.startsWith("grp_") && !isMemberOfGroup(msg.roomId)) continue
                         val list = messagesByRoom.getOrPut(msg.roomId) { mutableListOf() }
                         if (msg.id.isBlank() || list.none { it.id == msg.id }) {
                             list.add(msg)
@@ -521,9 +559,6 @@ object ChatClientManager {
                     }
                     ChatStorage.saveMessages(context, messagesByRoom)
                 }
-                parseGroups(context, json.optJSONArray("groups"))
-                parseUsers(context, json.optJSONArray("users"))
-                parseAllAccounts(context, json.optJSONArray("allAccounts"))
                 listeners.forEach { it.onStateUpdated() }
             }
             "all_accounts" -> {
@@ -555,6 +590,9 @@ object ChatClientManager {
             }
             "chat" -> {
                 val msg = ChatStorage.jsonToMessage(json).copy(status = "sent")
+                if (msg.roomId.startsWith("grp_") && !isMemberOfGroup(msg.roomId)) {
+                    return
+                }
                 val list = messagesByRoom.getOrPut(msg.roomId) { mutableListOf() }
                 val existingIdx = if (msg.id.isNotBlank()) list.indexOfFirst { it.id == msg.id } else -1
                 val isBrandNewIncoming = existingIdx < 0 && msg.userId != userId
@@ -614,6 +652,21 @@ object ChatClientManager {
                 messagesByRoom[rId]?.removeAll { it.id == msgId }
                 ChatStorage.saveMessages(context, messagesByRoom)
                 listeners.forEach { it.onStateUpdated() }
+            }
+            "call_signal" -> {
+                val action = json.optString("action", "")
+                val fromName = json.optString("fromName", "User")
+                val fromUid = json.optString("fromUserId", "")
+                if (action == "invite" && fromUid != userId && !isAppInForeground) {
+                    val callMsg = ChatMessage(
+                        roomId = json.optString("roomId", "general"),
+                        userId = fromUid,
+                        name = fromName,
+                        text = "📞 Panggilan suara masuk dari $fromName..."
+                    )
+                    NotificationHelper.showChatNotification(context, callMsg)
+                }
+                listeners.forEach { it.onCallSignal(json) }
             }
             "react_message" -> {
                 val rId = json.optString("roomId", "general")

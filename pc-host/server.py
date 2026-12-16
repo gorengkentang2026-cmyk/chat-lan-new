@@ -89,6 +89,31 @@ def send_to_dm(room_id, obj):
                     pass
 
 
+def is_group_member(group_id, uid):
+    if not uid:
+        return False
+    grp = next((g for g in groups if g.get("id") == group_id), None)
+    if not grp:
+        return False
+    return grp.get("adminId") == uid or uid in grp.get("members", [])
+
+
+def send_to_room(room_id, obj):
+    if room_id.startswith("dm_"):
+        send_to_dm(room_id, obj)
+    elif room_id.startswith("grp_"):
+        data = json.dumps(obj).encode("utf-8")
+        with clients_lock:
+            for c in list(clients):
+                if is_group_member(room_id, c["userId"]):
+                    try:
+                        ws_send_frame(c["conn"], 0x1, data)
+                    except Exception:
+                        pass
+    else:
+        broadcast_json(obj)
+
+
 def build_users_list():
     with clients_lock:
         return [
@@ -232,8 +257,11 @@ def handle_client(conn):
                         }
                         visible_hist = [
                             m for m in history
-                            if not m.get("roomId", "").startswith("dm_")
-                            or is_dm_participant(m.get("roomId", ""), session["userId"])
+                            if (
+                                (not m.get("roomId", "").startswith("dm_") and not m.get("roomId", "").startswith("grp_"))
+                                or (m.get("roomId", "").startswith("dm_") and is_dm_participant(m.get("roomId", ""), session["userId"]))
+                                or (m.get("roomId", "").startswith("grp_") and is_group_member(m.get("roomId", ""), session["userId"]))
+                            )
                         ]
                         ws_send_frame(
                             conn,
@@ -350,10 +378,7 @@ def handle_client(conn):
                         history.append(msg)
                         if len(history) > 500:
                             history.pop(0)
-                        if room_id.startswith("dm_"):
-                            send_to_dm(room_id, msg)
-                        else:
-                            broadcast_json(msg)
+                        send_to_room(room_id, msg)
                     elif mtype == "mark_read":
                         room_id = data.get("roomId", "")
                         reader_id = session["userId"]
@@ -372,21 +397,18 @@ def handle_client(conn):
                                     "readerId": reader_id,
                                     "messageIds": read_ids,
                                 }
-                                if room_id.startswith("dm_"):
-                                    send_to_dm(room_id, resp_obj)
-                                else:
-                                    broadcast_json(resp_obj)
+                                send_to_room(room_id, resp_obj)
                     elif mtype == "delete_message":
                         msg_id = data.get("messageId", "")
                         room_id = data.get("roomId", "general")
                         target = next((m for m in history if m.get("id") == msg_id), None)
-                        if target and target.get("userId") == session["userId"]:
-                            history.remove(target)
+                        grp = next((g for g in groups if g.get("id") == room_id), None)
+                        is_grp_admin = bool(grp and grp.get("adminId") == session["userId"])
+                        if msg_id and (target is None or target.get("userId") == session["userId"] or is_grp_admin):
+                            if target in history:
+                                history.remove(target)
                             resp_obj = {"type": "delete_message", "messageId": msg_id, "roomId": room_id}
-                            if room_id.startswith("dm_"):
-                                send_to_dm(room_id, resp_obj)
-                            else:
-                                broadcast_json(resp_obj)
+                            send_to_room(room_id, resp_obj)
                     elif mtype == "react_message":
                         msg_id = data.get("messageId", "")
                         room_id = data.get("roomId", "general")
@@ -408,16 +430,26 @@ def handle_client(conn):
                                 "roomId": room_id,
                                 "reactions": reactions,
                             }
-                            if room_id.startswith("dm_"):
-                                send_to_dm(room_id, resp_obj)
-                            else:
-                                broadcast_json(resp_obj)
+                            send_to_room(room_id, resp_obj)
                     elif mtype == "typing":
                         room_id = data.get("roomId", "general")
-                        if room_id.startswith("dm_"):
-                            send_to_dm(room_id, data)
-                        else:
-                            broadcast_json(data)
+                        send_to_room(room_id, data)
+                    elif mtype == "call_signal":
+                        target_uid = data.get("targetUserId", "")
+                        room_id = data.get("roomId", "")
+                        data["fromUserId"] = session["userId"]
+                        data["fromName"] = session["name"]
+                        if target_uid:
+                            payload = json.dumps(data).encode("utf-8")
+                            with clients_lock:
+                                for c in list(clients):
+                                    if c["userId"] == target_uid:
+                                        try:
+                                            ws_send_frame(c["conn"], 0x1, payload)
+                                        except Exception:
+                                            pass
+                        elif room_id:
+                            send_to_room(room_id, data)
             return
 
         if method == "OPTIONS":

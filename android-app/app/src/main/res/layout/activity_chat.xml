@@ -78,6 +78,17 @@
             android:textSize="12sp"
             android:textStyle="bold" />
 
+        <TextView
+            android:id="@+id/btnCall"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:background="@drawable/bg_input_field"
+            android:paddingHorizontal="10dp"
+            android:paddingVertical="5dp"
+            android:text="📞"
+            android:textSize="14sp" />
+
         <ImageButton
             android:id="@+id/btnChatMenu"
             android:layout_width="40dp"
@@ -99,6 +110,33 @@
         android:clipToPadding="false"
         android:paddingHorizontal="12dp"
         android:paddingVertical="10dp" />
+
+    <!-- Inline @ Mention Picker -->
+    <LinearLayout
+        android:id="@+id/mentionPopupContainer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/bg_card"
+        android:elevation="4dp"
+        android:orientation="vertical"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="6dp"
+        android:visibility="gone">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Pilih kontak untuk @mention:"
+            android:textColor="@color/text_secondary"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+
+        <ListView
+            android:id="@+id/lvMentionSuggestions"
+            android:layout_width="match_parent"
+            android:layout_height="140dp"
+            android:dividerHeight="1dp" />
+    </LinearLayout>
 
     <!-- Reply Preview Bar -->
     <LinearLayout

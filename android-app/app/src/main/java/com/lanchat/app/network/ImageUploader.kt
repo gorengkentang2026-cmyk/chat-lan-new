@@ -118,13 +118,18 @@ object ImageUploader {
         placeholderRes: Int? = null
     ) {
         if (relativeOrFullUrl.isBlank()) {
-            if (placeholderRes != null) imageView.setImageResource(placeholderRes)
+            imageView.tag = null
+            if (placeholderRes != null) {
+                imageView.setImageResource(placeholderRes)
+            } else {
+                imageView.setImageDrawable(null)
+            }
             return
         }
-        val fullUrl = if (relativeOrFullUrl.startsWith("http")) {
-            relativeOrFullUrl
-        } else {
-            "$serverBaseUrl$relativeOrFullUrl"
+        val fullUrl = when {
+            relativeOrFullUrl.startsWith("http") -> relativeOrFullUrl
+            relativeOrFullUrl.startsWith("file://") -> relativeOrFullUrl
+            else -> "$serverBaseUrl$relativeOrFullUrl"
         }
 
         imageView.tag = fullUrl
@@ -134,15 +139,24 @@ object ImageUploader {
             return
         }
 
-        if (placeholderRes != null) imageView.setImageResource(placeholderRes)
+        if (placeholderRes != null) {
+            imageView.setImageResource(placeholderRes)
+        } else {
+            imageView.setImageDrawable(null)
+        }
 
         scope.launch(Dispatchers.IO) {
             try {
-                val conn = (URL(fullUrl).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 5000
-                    readTimeout = 8000
+                val bmp = if (fullUrl.startsWith("file://")) {
+                    val path = Uri.parse(fullUrl).path
+                    if (path != null) BitmapFactory.decodeFile(path) else null
+                } else {
+                    val conn = (URL(fullUrl).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 5000
+                        readTimeout = 8000
+                    }
+                    conn.inputStream.use { BitmapFactory.decodeStream(it) }
                 }
-                val bmp = conn.inputStream.use { BitmapFactory.decodeStream(it) }
                 if (bmp != null) {
                     memoryCache.put(fullUrl, bmp)
                     withContext(Dispatchers.Main) {

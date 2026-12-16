@@ -131,6 +131,7 @@
         </div>
         <div class="header-actions" style="display:flex; align-items:center; gap:8px;">
           <button id="inviteMemberBtn" class="chip-toggle-btn hidden" title="Undang Anggota (Admin)">➕ Undang</button>
+          <button id="webCallBtn" class="chip-toggle-btn" title="Panggilan Suara / Miskol">📞</button>
           <span class="wifi-badge" id="onlineCountPill">👥 <span id="onlineCountBadge">1</span></span>
           <button id="clearChatBtn" class="icon-btn subtle" title="Hapus Riwayat Chat">
             <svg viewBox="0 0 24 24" fill="currentColor">
@@ -161,21 +162,18 @@
         <span id="pendingMediaCaption" class="preview-caption">Media siap dikirim</span>
       </div>
 
-      <!-- Sticker Picker Panel -->
-      <div id="stickerPanel" class="sticker-panel hidden"></div>
-
       <!-- Mention Autocomplete Popup -->
       <div id="mentionPopup" class="mention-popup hidden"></div>
 
       <!-- Attachment Menu Popup -->
       <div id="attachMenuPopup" class="mention-popup hidden">
-        <button type="button" id="menuPickMediaBtn" class="mention-item">📷 Foto / Video</button>
-        <button type="button" id="menuPickStickerBtn" class="mention-item">😊 Stiker</button>
-        <button type="button" id="menuPickMentionBtn" class="mention-item">@ Tag Akun</button>
+        <button type="button" id="menuTakePhotoBtn" class="mention-item">📸 Ambil Foto (Kamera)</button>
+        <button type="button" id="menuPickMediaBtn" class="mention-item">🖼️ Foto / Video (Galeri)</button>
       </div>
 
       <!-- Compact Modern Composer -->
       <form id="chatForm" class="chat-composer">
+        <input type="file" id="cameraCaptureInput" accept="image/*" capture="environment" hidden />
         <input type="file" id="chatImageInput" accept="image/*,video/*" hidden />
         <button type="button" id="attachPlusBtn" class="composer-icon-btn" title="Lampiran">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
@@ -253,6 +251,7 @@
           <div style="min-width:0;flex:1;">
             <div id="settingsAccountName" style="font-weight:700;font-size:15.5px;">User</div>
             <div id="settingsAccountSub" style="font-size:12px;color:var(--text-secondary);">Ketuk foto untuk ubah avatar</div>
+            <button id="deleteWebAvatarBtn" class="chip-toggle-btn" style="margin-top:6px;font-size:11px;color:#ef4444;border-color:rgba(239,68,68,0.35);">🗑 Hapus Foto Profil</button>
           </div>
           <button id="editWebNameBtn" class="chip-toggle-btn">✏ Ubah Nama</button>
         </div>

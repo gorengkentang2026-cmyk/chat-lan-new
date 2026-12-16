@@ -62,6 +62,31 @@ class SettingsActivity : AppCompatActivity() {
             runCatching { binding.ivSettingsAvatar.setImageURI(Uri.parse(ChatClientManager.avatarUriString)) }
         }
         binding.ivSettingsAvatar.setOnClickListener { pickAvatarLauncher.launch("image/*") }
+        binding.btnDeleteAvatar.setOnClickListener {
+            val en = AppStrings.isEnglish(this)
+            val msg = if (en) "Remove your profile photo?" else "Yakin ingin menghapus foto profil?"
+            confirmSettingChange(msg) {
+                runCatching {
+                    java.io.File(filesDir, "my_avatar.jpg").delete()
+                }
+                ChatClientManager.avatarUriString = ""
+                ChatClientManager.uploadedAvatarUrl = ""
+                prefs.edit().remove("avatar_uri").remove("uploaded_avatar_url").apply()
+                binding.ivSettingsAvatar.setImageResource(R.mipmap.ic_launcher)
+                val payload = JSONObject().apply {
+                    put("type", "update_profile")
+                    put("userId", ChatClientManager.userId)
+                    put("name", ChatClientManager.displayName)
+                    put("avatarUrl", "")
+                }.toString()
+                ChatClientManager.sendRawJson(payload)
+                Toast.makeText(
+                    this,
+                    if (en) "Profile photo removed" else "Foto profil dihapus",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
 
         binding.tvBrowserUrl.text = ChatClientManager.shareWebUrl
         binding.btnCopyBrowserUrl.setOnClickListener {
@@ -351,10 +376,13 @@ class SettingsActivity : AppCompatActivity() {
             • Run pc-host/start-pc-host.bat (or: python pc-host/server.py).
             • All Android & Browser devices on the same WiFi will connect to the PC IP.
 
-            4. CONTACTS, GROUPS & CHAT GESTURES
+            4. CONTACTS, GROUPS & CHAT FEATURES
             • Contacts appear automatically when users join the same WiFi, or tap "+ Add Contact" in the Contacts tab.
-            • Create Groups (Open or PIN-protected); Group Admins can invite members or promote another Admin by tapping the group icon.
-            • Swipe right on a message to Reply; Long-press to React, Copy, or Delete.
+            • Create Groups (Open or PIN-protected); tap the group header or menu to edit group name, photo, invite members, or promote Admin (with confirmation).
+            • Tap + to take a live Camera photo or send Gallery photo/video. Type @ to pop up a contact list for @mention.
+            • Unsent messages are auto-saved as Drafts. Tap 📞 to call (unanswered calls log as Miskol).
+            • Swipe right on a message to Reply; Long-press to React, Copy, or Delete (deleted messages vanish on all devices).
+            • You can also remove your profile photo or toggle notification Sound & Vibrate in Settings.
             """.trimIndent()
         } else {
             """
@@ -364,16 +392,19 @@ class SettingsActivity : AppCompatActivity() {
             • Perangkat pertama otomatis menjadi Host WiFi, perangkat lain otomatis tersambung.
 
             2. WEB BROWSER (LAPTOP / HP LAIN)
-            • Buka "Alamat Web Browser" yang tertera di Deskripsi Akun di atas (misal: http://192.168.1.10:8080) lewat Chrome/Safari/Edge di WiFi yang sama.
+            • Buka "Alamat Web Browser" yang tertera di Deskripsi Akun di atas (misal: http://192.168.1.10:8080) lewat Chrome/Safari/Edge di WiFi yang sama, atau unduh APK langsung dari menu Pengaturan Web.
 
             3. PC / LAPTOP SEBAGAI HOST (OPSIONAL)
             • Jalankan file pc-host/start-pc-host.bat (atau: python pc-host/server.py).
             • Semua HP Android & Browser di WiFi yang sama akan terhubung ke IP PC tersebut.
 
-            4. KONTAK, GRUP & CARA CHAT
-            • Kontak muncul otomatis saat user lain masuk di WiFi yang sama, atau tambah manual lewat tab Kontak -> "+ Kontak".
-            • Buat Grup (Terbuka atau Pakai PIN); Admin Grup dapat mengundang anggota atau menjadikan user lain Admin lewat ikon grup di atas chat.
-            • Geser pesan ke kanan untuk Balas (Reply); Tekan lama pesan untuk Reaksi, Salin, atau Hapus.
+            4. KONTAK, GRUP & FITUR CHAT TERBARU
+            • Kontak muncul otomatis di WiFi yang sama, atau tambah manual lewat tab Kontak -> "+ Kontak".
+            • Buat Grup (Terbuka atau Pakai PIN); ketuk header/menu grup untuk edit pengaturan grup (nama, foto, undang anggota, jadikan Admin) dengan konfirmasi.
+            • Ketuk + untuk ambil foto langsung dari Kamera atau kirim foto/video Galeri. Ketik @ untuk memunculkan daftar kontak @mention.
+            • Pesan yang belum terkirim otomatis tersimpan sebagai Draft. Ketuk 📞 untuk menelepon / Miskol.
+            • Geser kanan untuk Balas; Tekan lama untuk Reaksi, Salin, atau Hapus (pesan terhapus otomatis di semua perangkat/grup).
+            • Anda juga dapat menghapus foto profil dan mengatur Nada Dering / Getar notifikasi di Pengaturan.
             """.trimIndent()
         }
     }
@@ -419,6 +450,7 @@ class SettingsActivity : AppCompatActivity() {
         binding.tvSecurityLabel.text = if (en) "🔒 App PIN Lock" else "🔒 Kunci PIN Aplikasi"
         binding.tvNotifSoundLabel.text = if (en) "🔔 Notification Sound" else "🔔 Nada Dering Notifikasi"
         binding.tvNotifVibrateLabel.text = if (en) "📳 Notification Vibration" else "📳 Getar Notifikasi"
+        binding.btnDeleteAvatar.text = if (en) "🗑 Remove Photo" else "🗑 Hapus Foto Profil"
         updateNotifPrefsUi()
     }
 

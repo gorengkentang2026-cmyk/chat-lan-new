@@ -1,14 +1,21 @@
 package com.lanchat.app
 
+import android.Manifest
 import android.app.Dialog
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.pm.PackageManager
+import android.media.AudioManager
+import android.media.ToneGenerator
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ArrayAdapter
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.MediaController
@@ -17,6 +24,8 @@ import android.widget.VideoView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -29,6 +38,7 @@ import com.lanchat.app.ui.AppStrings
 import com.lanchat.app.ui.ChatAdapter
 import kotlinx.coroutines.launch
 import org.json.JSONObject
+import java.io.File
 
 class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
 
@@ -42,9 +52,44 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
     private var pendingPhotoUrl: String = ""
     private var pendingVideoUrl: String = ""
     private var replyToMessage: ChatMessage? = null
+    private var cameraPhotoUri: Uri? = null
 
-    private val stickers = arrayOf("😎", "🥳", "🔥", "🚀", "❤️", "😂", "😭", "🤯", "👍", "👏", "🙌", "💯", "🤩", "😴", "🤖", "🎉")
+    private var activeCallDialog: AlertDialog? = null
+    private var callToneGenerator: ToneGenerator? = null
+    private val callHandler = Handler(Looper.getMainLooper())
+    private var callAccepted = false
+    private var callSeconds = 0
+    private var callTimerRunnable: Runnable? = null
+
     private val reactionsList = arrayOf("👍", "❤️", "😂", "😮", "😢", "🔥")
+
+    private val takeCameraPhotoLauncher = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok: Boolean ->
+        val uri = cameraPhotoUri
+        if (ok && uri != null) {
+            pendingVideoUrl = ""
+            binding.pendingPhotoBar.visibility = View.VISIBLE
+            binding.ivPendingPhoto.setImageURI(uri)
+            binding.tvPendingMediaLabel.text = "Mengunggah foto kamera..."
+            lifecycleScope.launch {
+                val url = ImageUploader.uploadImageUri(this@ChatActivity, ChatClientManager.serverBaseUrl, uri, 1080)
+                if (url != null) {
+                    pendingPhotoUrl = url
+                    binding.tvPendingMediaLabel.text = "Foto kamera siap dikirim"
+                } else {
+                    Toast.makeText(this@ChatActivity, "Gagal upload foto", Toast.LENGTH_SHORT).show()
+                    binding.pendingPhotoBar.visibility = View.GONE
+                }
+            }
+        }
+    }
+
+    private val cameraPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted: Boolean ->
+        if (granted) {
+            openCameraForPhoto()
+        } else {
+            Toast.makeText(this, "Izin kamera diperlukan untuk mengambil foto", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     private val pickChatPhotoLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri != null) {
@@ -86,13 +131,20 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
 
     private val pickGroupAvatarLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri != null && roomId.startsWith("grp_")) {
-            lifecycleScope.launch {
-                val url = ImageUploader.uploadImageUri(this@ChatActivity, ChatClientManager.serverBaseUrl, uri, 400)
-                if (url != null) {
-                    ChatClientManager.updateGroupAvatar(this@ChatActivity, roomId, url)
-                    Toast.makeText(this@ChatActivity, "Foto grup diperbarui", Toast.LENGTH_SHORT).show()
+            AlertDialog.Builder(this)
+                .setTitle("Konfirmasi Foto Grup")
+                .setMessage("Yakin mengubah foto profil grup ini?")
+                .setPositiveButton("Ya") { _, _ ->
+                    lifecycleScope.launch {
+                        val url = ImageUploader.uploadImageUri(this@ChatActivity, ChatClientManager.serverBaseUrl, uri, 400)
+                        if (url != null) {
+                            ChatClientManager.updateGroupAvatar(this@ChatActivity, roomId, url)
+                            Toast.makeText(this@ChatActivity, "Foto grup diperbarui", Toast.LENGTH_SHORT).show()
+                        }
+                    }
                 }
-            }
+                .setNegativeButton(AppStrings.tr(this, "cancel"), null)
+                .show()
         }
     }
 
@@ -157,17 +209,29 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
 
         binding.btnBack.setOnClickListener { finish() }
         binding.btnAttachPlus.setOnClickListener { showAttachmentMenu() }
+        val savedDraft = ChatClientManager.getDraft(this, roomId)
+        if (savedDraft.isNotEmpty()) {
+            binding.etMessage.setText(savedDraft)
+            binding.etMessage.setSelection(savedDraft.length)
+        }
+
         binding.etMessage.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                if (count == 1 && s != null && start < s.length && s[start] == '@') {
-                    if (start == 0 || s[start - 1] == ' ') {
-                        showMentionPickerDialog(removeTrailingAt = true)
-                    }
+                val fullText = s?.toString() ?: ""
+                ChatClientManager.saveDraft(this@ChatActivity, roomId, fullText)
+                val cursor = binding.etMessage.selectionStart.coerceIn(0, fullText.length)
+                val beforeCursor = fullText.substring(0, cursor)
+                val match = Regex("(?:^|\\s)@([^\\s@]*)$").find(beforeCursor)
+                if (match != null) {
+                    showInlineMentionSuggestions(match.groupValues[1], match.range.first + (if (match.value.startsWith(" ")) 1 else 0), cursor)
+                } else {
+                    binding.mentionPopupContainer.visibility = View.GONE
                 }
             }
             override fun afterTextChanged(s: Editable?) {}
         })
+        binding.btnCall.setOnClickListener { startVoiceCall() }
         binding.btnRemovePhoto.setOnClickListener {
             pendingPhotoUrl = ""
             pendingVideoUrl = ""
@@ -258,61 +322,70 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
     private fun showAttachmentMenu() {
         val en = AppStrings.isEnglish(this)
         val opts = arrayOf(
-            if (en) "📷 Send Photo" else "📷 Kirim Foto",
-            if (en) "🎥 Send Video" else "🎥 Kirim Video",
-            if (en) "😊 Send Sticker" else "😊 Kirim Stiker",
-            if (en) "@ Tag User" else "@ Tag Akun"
+            if (en) "📸 Take Photo (Camera)" else "📸 Ambil Foto (Kamera)",
+            if (en) "🖼️ Choose Photo (Gallery)" else "🖼️ Pilih Foto (Galeri)",
+            if (en) "🎥 Send Video" else "🎥 Kirim Video"
         )
         AlertDialog.Builder(this)
             .setTitle(if (en) "Attach" else "Kirim Lampiran")
             .setItems(opts) { _, which ->
                 when (which) {
-                    0 -> pickChatPhotoLauncher.launch("image/*")
-                    1 -> pickChatVideoLauncher.launch("video/*")
-                    2 -> showStickerPickerDialog()
-                    3 -> showMentionPickerDialog(removeTrailingAt = false)
+                    0 -> launchCameraCapture()
+                    1 -> pickChatPhotoLauncher.launch("image/*")
+                    2 -> pickChatVideoLauncher.launch("video/*")
                 }
             }
             .show()
     }
 
-    private fun showStickerPickerDialog() {
-        AlertDialog.Builder(this)
-            .setTitle("Pilih Stiker")
-            .setItems(stickers) { _, which ->
-                sendMessage(sticker = stickers[which])
-            }
-            .setNegativeButton("Tutup", null)
-            .show()
+    private fun launchCameraCapture() {
+        val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            openCameraForPhoto()
+        } else {
+            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+        }
     }
 
-    private fun showMentionPickerDialog(removeTrailingAt: Boolean) {
+    private fun openCameraForPhoto() {
+        runCatching {
+            val file = File(cacheDir, "cam_${System.currentTimeMillis()}.jpg")
+            val uri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", file)
+            cameraPhotoUri = uri
+            takeCameraPhotoLauncher.launch(uri)
+        }.onFailure {
+            Toast.makeText(this, "Kamera tidak tersedia di perangkat ini", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun showInlineMentionSuggestions(query: String, atIndex: Int, cursorIndex: Int) {
         val users = (ChatClientManager.onlineUsers + ChatClientManager.knownUsers)
             .distinctBy { it.userId }
-            .filter { it.userId != ChatClientManager.userId && it.name.isNotBlank() }
+            .filter {
+                it.userId != ChatClientManager.userId &&
+                    it.name.isNotBlank() &&
+                    (query.isBlank() || it.name.contains(query, ignoreCase = true))
+            }
 
         if (users.isEmpty()) {
-            Toast.makeText(this, "Belum ada user lain untuk ditandai", Toast.LENGTH_SHORT).show()
+            binding.mentionPopupContainer.visibility = View.GONE
             return
         }
 
-        val labels = users.map { "@${it.name}" }.toTypedArray()
-        AlertDialog.Builder(this)
-            .setTitle("Tag Akun di Chat")
-            .setItems(labels) { _, which ->
-                val tag = "@${users[which].name} "
-                val current = binding.etMessage.text.toString()
-                val base = if (removeTrailingAt && current.endsWith("@")) {
-                    current.dropLast(1)
-                } else {
-                    current
-                }
-                val updated = "$base$tag"
-                binding.etMessage.setText(updated)
-                binding.etMessage.setSelection(updated.length)
-            }
-            .setNegativeButton("Batal", null)
-            .show()
+        val labels = users.map { "@${it.name}" }
+        binding.lvMentionSuggestions.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, labels)
+        binding.lvMentionSuggestions.setOnItemClickListener { _, _, position, _ ->
+            val chosen = users[position]
+            val current = binding.etMessage.text.toString()
+            val safeStart = atIndex.coerceIn(0, current.length)
+            val safeEnd = cursorIndex.coerceIn(safeStart, current.length)
+            val tag = "@${chosen.name} "
+            val updated = current.substring(0, safeStart) + tag + current.substring(safeEnd)
+            binding.etMessage.setText(updated)
+            binding.etMessage.setSelection((safeStart + tag.length).coerceAtMost(updated.length))
+            binding.mentionPopupContainer.visibility = View.GONE
+        }
+        binding.mentionPopupContainer.visibility = View.VISIBLE
     }
 
     private fun showChatMenuDialog() {
@@ -455,8 +528,16 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
         AlertDialog.Builder(this)
             .setTitle("Undang Anggota ke Grup")
             .setItems(names) { _, which ->
-                ChatClientManager.inviteToGroup(roomId, candidates[which].userId)
-                Toast.makeText(this, "${candidates[which].name} ditambahkan ke grup", Toast.LENGTH_SHORT).show()
+                val chosen = candidates[which]
+                AlertDialog.Builder(this)
+                    .setTitle("Konfirmasi Undangan")
+                    .setMessage("Tambahkan ${chosen.name} ke grup \"$roomTitle\"?")
+                    .setPositiveButton("Ya") { _, _ ->
+                        ChatClientManager.inviteToGroup(roomId, chosen.userId)
+                        Toast.makeText(this, "${chosen.name} ditambahkan ke grup", Toast.LENGTH_SHORT).show()
+                    }
+                    .setNegativeButton(AppStrings.tr(this, "cancel"), null)
+                    .show()
             }
             .setNegativeButton(AppStrings.tr(this, "cancel"), null)
             .show()
@@ -480,7 +561,9 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
             AppStrings.tr(this, "reply_action"),
             AppStrings.tr(this, "copy_action")
         )
-        if (msg.userId == ChatClientManager.userId) {
+        val groupObj = ChatClientManager.groupsList.firstOrNull { it.id == roomId }
+        val isAdmin = groupObj?.adminId == ChatClientManager.userId
+        if (msg.userId == ChatClientManager.userId || isAdmin) {
             options.add(AppStrings.tr(this, "delete_action"))
         }
         AlertDialog.Builder(this)
@@ -499,12 +582,7 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
                             .setTitle(AppStrings.tr(this, "delete_msg_title"))
                             .setMessage(AppStrings.tr(this, "delete_msg_confirm"))
                             .setPositiveButton(AppStrings.tr(this, "delete")) { _, _ ->
-                                val payload = JSONObject().apply {
-                                    put("type", "delete_message")
-                                    put("messageId", msg.id)
-                                    put("roomId", roomId)
-                                }.toString()
-                                ChatClientManager.sendRawJson(payload)
+                                ChatClientManager.sendDeleteMessage(this, roomId, msg.id)
                             }
                             .setNegativeButton(AppStrings.tr(this, "cancel"), null)
                             .show()
@@ -562,6 +640,8 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
         ChatClientManager.sendChatMessage(this, msg, targetUserId)
         if (sticker.isEmpty()) {
             binding.etMessage.setText("")
+            ChatClientManager.saveDraft(this, roomId, "")
+            binding.mentionPopupContainer.visibility = View.GONE
             pendingPhotoUrl = ""
             pendingVideoUrl = ""
             binding.pendingPhotoBar.visibility = View.GONE
@@ -607,5 +687,164 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
             dialog.setContentView(vv)
             dialog.show()
         }
+    }
+
+    private fun startVoiceCall() {
+        callAccepted = false
+        callSeconds = 0
+        val payload = JSONObject().apply {
+            put("type", "call_signal")
+            put("action", "invite")
+            put("roomId", roomId)
+            put("targetUserId", targetUserId)
+        }.toString()
+        ChatClientManager.sendRawJson(payload)
+
+        runCatching {
+            callToneGenerator?.release()
+            callToneGenerator = ToneGenerator(AudioManager.STREAM_RING, 60)
+            callToneGenerator?.startTone(ToneGenerator.TONE_SUP_RINGTONE, 1800)
+        }
+
+        activeCallDialog?.dismiss()
+        activeCallDialog = AlertDialog.Builder(this)
+            .setTitle("📞 Memanggil $roomTitle")
+            .setMessage("Berdering... Menunggu jawaban")
+            .setCancelable(false)
+            .setNegativeButton("Batalkan / Miskol") { _, _ ->
+                endCallAndCleanup(sendMissedCall = !callAccepted)
+            }
+            .show()
+
+        callHandler.postDelayed({
+            if (!callAccepted && activeCallDialog?.isShowing == true) {
+                endCallAndCleanup(sendMissedCall = true)
+            }
+        }, 25000L)
+    }
+
+    private fun endCallAndCleanup(sendMissedCall: Boolean) {
+        callHandler.removeCallbacksAndMessages(null)
+        callTimerRunnable?.let { callHandler.removeCallbacks(it) }
+        runCatching {
+            callToneGenerator?.stopTone()
+            callToneGenerator?.release()
+            callToneGenerator = null
+        }
+        activeCallDialog?.dismiss()
+        activeCallDialog = null
+        val endPayload = JSONObject().apply {
+            put("type", "call_signal")
+            put("action", "end")
+            put("roomId", roomId)
+            put("targetUserId", targetUserId)
+        }.toString()
+        ChatClientManager.sendRawJson(endPayload)
+
+        if (sendMissedCall) {
+            val missedMsg = ChatMessage(
+                id = "msg_${System.currentTimeMillis()}_${(100..999).random()}",
+                roomId = roomId,
+                type = "chat",
+                userId = ChatClientManager.userId,
+                name = ChatClientManager.displayName,
+                avatarUrl = ChatClientManager.uploadedAvatarUrl,
+                text = "📞 Panggilan tak terjawab (Miskol)",
+                status = "pending",
+                timestamp = System.currentTimeMillis()
+            )
+            ChatClientManager.sendChatMessage(this, missedMsg, targetUserId)
+        }
+    }
+
+    override fun onCallSignal(json: JSONObject) {
+        val action = json.optString("action", "")
+        val fromUid = json.optString("fromUserId", "")
+        val fromName = json.optString("fromName", "User")
+        val sigRoom = json.optString("roomId", "")
+        if (fromUid == ChatClientManager.userId) return
+        if (sigRoom.isNotEmpty() && sigRoom != roomId && targetUserId != fromUid) return
+
+        runOnUiThread {
+            when (action) {
+                "invite" -> {
+                    runCatching {
+                        callToneGenerator?.release()
+                        callToneGenerator = ToneGenerator(AudioManager.STREAM_RING, 80)
+                        callToneGenerator?.startTone(ToneGenerator.TONE_SUP_RINGTONE, 3000)
+                    }
+                    activeCallDialog?.dismiss()
+                    activeCallDialog = AlertDialog.Builder(this)
+                        .setTitle("📞 Panggilan Masuk")
+                        .setMessage("$fromName sedang menelepon Anda...")
+                        .setCancelable(false)
+                        .setPositiveButton("Terima") { _, _ ->
+                            callAccepted = true
+                            runCatching { callToneGenerator?.stopTone() }
+                            val acc = JSONObject().apply {
+                                put("type", "call_signal")
+                                put("action", "accept")
+                                put("roomId", roomId)
+                                put("targetUserId", fromUid)
+                            }.toString()
+                            ChatClientManager.sendRawJson(acc)
+                            showConnectedCallDialog(fromName, fromUid)
+                        }
+                        .setNegativeButton("Tolak") { _, _ ->
+                            runCatching { callToneGenerator?.stopTone() }
+                            val rej = JSONObject().apply {
+                                put("type", "call_signal")
+                                put("action", "reject")
+                                put("roomId", roomId)
+                                put("targetUserId", fromUid)
+                            }.toString()
+                            ChatClientManager.sendRawJson(rej)
+                        }
+                        .show()
+                }
+                "accept" -> {
+                    callAccepted = true
+                    runCatching { callToneGenerator?.stopTone() }
+                    showConnectedCallDialog(fromName, fromUid)
+                }
+                "reject" -> {
+                    endCallAndCleanup(sendMissedCall = true)
+                    Toast.makeText(this, "$fromName menolak panggilan", Toast.LENGTH_SHORT).show()
+                }
+                "end" -> {
+                    callHandler.removeCallbacksAndMessages(null)
+                    runCatching { callToneGenerator?.stopTone() }
+                    activeCallDialog?.dismiss()
+                    activeCallDialog = null
+                    Toast.makeText(this, "Panggilan berakhir", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    private fun showConnectedCallDialog(peerName: String, peerUid: String) {
+        callSeconds = 0
+        activeCallDialog?.dismiss()
+        val dlg = AlertDialog.Builder(this)
+            .setTitle("📞 Terhubung • $peerName")
+            .setMessage("Durasi: 00:00")
+            .setCancelable(false)
+            .setNegativeButton("Akhiri Panggilan") { _, _ ->
+                endCallAndCleanup(sendMissedCall = false)
+            }
+            .show()
+        activeCallDialog = dlg
+        callTimerRunnable = object : Runnable {
+            override fun run() {
+                if (dlg.isShowing) {
+                    callSeconds++
+                    val m = callSeconds / 60
+                    val s = callSeconds % 60
+                    dlg.setMessage(String.format("Durasi: %02d:%02d", m, s))
+                    callHandler.postDelayed(this, 1000L)
+                }
+            }
+        }
+        callHandler.postDelayed(callTimerRunnable!!, 1000L)
     }
 }
