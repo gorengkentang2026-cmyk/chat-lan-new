@@ -607,7 +607,7 @@ class LocalChatServer(
                 val msgId = json.optString("messageId", "")
                 val roomId = json.optString("roomId", "general")
                 val target = messageHistory.firstOrNull { it.optString("id") == msgId }
-                val grp = groups[roomId]
+                val grp = groups.firstOrNull { it.optString("id") == roomId }
                 val isGroupAdmin = grp != null && grp.optString("adminId") == session.userId
                 val canDelete = target == null ||
                     target.optString("userId") == session.userId ||
@@ -683,7 +683,7 @@ class LocalChatServer(
 
     private fun isGroupMember(groupId: String, uid: String): Boolean {
         if (uid.isBlank()) return false
-        val grp = groups[groupId] ?: return false
+        val grp = groups.firstOrNull { it.optString("id") == groupId } ?: return false
         if (grp.optString("adminId") == uid) return true
         val members = grp.optJSONArray("members") ?: return false
         for (i in 0 until members.length()) {
