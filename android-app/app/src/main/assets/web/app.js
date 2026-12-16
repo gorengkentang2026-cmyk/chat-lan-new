@@ -148,6 +148,7 @@
   const editGroupAvatarInput = document.getElementById('editGroupAvatarInput');
   const editGroupAvatarPreview = document.getElementById('editGroupAvatarPreview');
   const editGroupAvatarPlaceholder = document.getElementById('editGroupAvatarPlaceholder');
+  const btnViewGroupMembersWeb = document.getElementById('btnViewGroupMembersWeb');
   const btnRenameGroupWeb = document.getElementById('btnRenameGroupWeb');
   const btnDeleteGroupPhotoWeb = document.getElementById('btnDeleteGroupPhotoWeb');
   const btnInviteMemberWeb = document.getElementById('btnInviteMemberWeb');
@@ -1622,6 +1623,10 @@
       editGroupAvatarPlaceholder.classList.remove('hidden');
     }
     const isAdmin = grp.adminId === userId;
+    if (btnViewGroupMembersWeb) {
+      const mCount = new Set([...(grp.members || []), grp.adminId].filter(Boolean)).size;
+      btnViewGroupMembersWeb.textContent = `👥 Lihat Anggota Grup (${mCount})`;
+    }
     if (btnDeleteGroupPhotoWeb) btnDeleteGroupPhotoWeb.classList.toggle('hidden', !isAdmin);
     btnInviteMemberWeb.classList.toggle('hidden', !isAdmin);
     if (btnRemoveMemberWeb) btnRemoveMemberWeb.classList.toggle('hidden', !isAdmin);
@@ -1651,6 +1656,23 @@
       alert('Gagal upload foto grup.');
     }
   });
+
+  if (btnViewGroupMembersWeb) {
+    btnViewGroupMembersWeb.addEventListener('click', () => {
+      const grp = groupsListData.find((g) => g.id === activeRoomId);
+      if (!grp) return;
+      const allCand = [...usersListData, ...knownUsersData];
+      const memberIds = [...new Set([...(grp.members || []), grp.adminId].filter(Boolean))];
+      const lines = memberIds.map((uid, idx) => {
+        const u = allCand.find((x) => x.userId === uid);
+        const name = uid === userId ? `${myName} (Saya)` : (u ? u.name : uid);
+        const role = uid === grp.adminId ? ' 👑 Admin' : '';
+        const plat = uid === userId ? ' • 🌐 Browser' : (u ? (u.platform === 'android' ? ' • 📱 Android' : ' • 🌐 Browser/PC') : '');
+        return `${idx + 1}. ${name}${role}${plat}`;
+      });
+      alert(`Anggota Grup "${grp.name}" (${memberIds.length}):\n\n${lines.join('\n')}`);
+    });
+  }
 
   btnRenameGroupWeb.addEventListener('click', () => {
     const grp = groupsListData.find((g) => g.id === activeRoomId);

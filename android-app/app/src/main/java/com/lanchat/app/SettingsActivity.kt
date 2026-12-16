@@ -302,7 +302,7 @@ class SettingsActivity : AppCompatActivity() {
 
         // Version
         val ver = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "1.0"
-        binding.tvAppVersion.text = "Chat LAN v$ver"
+        binding.tvAppVersion.text = "RDA Messenger v$ver"
 
         applyLocalization()
     }

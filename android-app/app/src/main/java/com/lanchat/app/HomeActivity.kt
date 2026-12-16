@@ -45,6 +45,7 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
 
     private var pendingNewGroupAvatarUrl = ""
     private var incomingCallDialog: AlertDialog? = null
+    private var pinLockDialog: AlertDialog? = null
     private var pendingNewGroupPhotoLabel: TextView? = null
     private var pendingEditGroupId: String = ""
     private var pendingPinGroup: ChatGroup? = null
@@ -165,16 +166,18 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
     private fun checkAppSecurityPin() {
         val savedPin = prefs.getString("app_security_pin", "") ?: ""
         if (savedPin.isEmpty() || ChatClientManager.isAppUnlocked) return
+        if (pinLockDialog?.isShowing == true) return
         val input = EditText(this).apply {
             hint = "Masukkan PIN Keamanan"
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
         }
-        AlertDialog.Builder(this)
+        pinLockDialog = AlertDialog.Builder(this)
             .setTitle("🔒 Keamanan RDA Messenger")
             .setMessage("Masukkan PIN aplikasi untuk melanjutkan.")
             .setView(input)
             .setCancelable(false)
             .setPositiveButton("Buka") { _, _ ->
+                pinLockDialog = null
                 if (input.text.toString().trim() == savedPin) {
                     ChatClientManager.isAppUnlocked = true
                 } else {
@@ -190,6 +193,7 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
         isForeground = true
         ChatClientManager.isAppInForeground = true
         ChatClientManager.activeChatRoomId = null
+        checkAppSecurityPin()
         binding.etSearchChat.hint = AppStrings.tr(this, "search_hint")
         binding.fabNewGroup.text = if (currentTab == "contacts") {
             if (AppStrings.isEnglish(this)) "+ Add Contact" else "+ Kontak"

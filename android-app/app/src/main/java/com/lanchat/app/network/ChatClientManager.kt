@@ -495,7 +495,11 @@ object ChatClientManager {
         val cleanPin = pin.trim()
         val idx = groupsList.indexOfFirst { it.id == groupId }
         if (idx >= 0) {
-            groupsList[idx] = groupsList[idx].copy(hasPin = cleanPin.isNotEmpty())
+            val g = groupsList[idx]
+            groupsList[idx] = g.copy(
+                hasPin = cleanPin.isNotEmpty(),
+                members = if (cleanPin.isNotEmpty()) listOf(g.adminId) else g.members
+            )
             ChatStorage.saveGroups(context.applicationContext, groupsList)
             listeners.forEach { it.onStateUpdated() }
         }

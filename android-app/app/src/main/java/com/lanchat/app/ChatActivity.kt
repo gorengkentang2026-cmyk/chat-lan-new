@@ -458,6 +458,10 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
         val actions = mutableListOf<String>()
         val callbacks = mutableListOf<() -> Unit>()
 
+        val memberCount = (groupObj?.members.orEmpty() + listOfNotNull(groupObj?.adminId)).filter { it.isNotBlank() }.distinct().size
+        actions.add("👥 Lihat Anggota Grup ($memberCount)")
+        callbacks.add { showGroupMembersDialog() }
+
         actions.add(AppStrings.tr(this, "rename_group_action"))
         callbacks.add { showRenameGroupDialog() }
 
@@ -909,6 +913,37 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
                 }
             }
         }
+    }
+
+    private fun showGroupMembersDialog() {
+        val groupObj = ChatClientManager.groupsList.firstOrNull { it.id == roomId } ?: return
+        val allUsers = (ChatClientManager.onlineUsers + ChatClientManager.knownUsers).distinctBy { it.userId }
+        val memberIds = (groupObj.members + groupObj.adminId).filter { it.isNotBlank() }.distinct()
+        if (memberIds.isEmpty()) {
+            Toast.makeText(this, "Belum ada anggota di grup ini", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val items = memberIds.map { uid ->
+            val u = allUsers.firstOrNull { it.userId == uid }
+            val name = when {
+                uid == ChatClientManager.userId -> "${ChatClientManager.displayName} (Saya)"
+                u != null -> u.name
+                else -> uid
+            }
+            val role = if (uid == groupObj.adminId) " 👑 Admin" else ""
+            val plat = when {
+                uid == ChatClientManager.userId -> " • 📱 Android"
+                u?.platform == "android" -> " • 📱 Android"
+                u != null -> " • 🌐 Browser/PC"
+                else -> ""
+            }
+            "$name$role$plat"
+        }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Anggota Grup (${items.size})")
+            .setItems(items, null)
+            .setPositiveButton("Tutup", null)
+            .show()
     }
 
     private fun showRemoveMemberDialog() {

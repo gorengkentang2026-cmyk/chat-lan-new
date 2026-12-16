@@ -339,6 +339,8 @@ def handle_client(conn):
                                 if update_pin:
                                     g["pin"] = new_pin
                                     g["hasPin"] = bool(new_pin)
+                                    if new_pin:
+                                        g["members"] = [g.get("adminId")]
                                 broadcast_json({"type": "groups", "groups": public_groups()})
                                 break
                     elif mtype == "promote_group_admin":

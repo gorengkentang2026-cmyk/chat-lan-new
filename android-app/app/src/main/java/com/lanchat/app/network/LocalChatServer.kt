@@ -524,6 +524,9 @@ class LocalChatServer(
                     if (updatePin) {
                         target.put("pin", newPin)
                         target.put("hasPin", newPin.isNotEmpty())
+                        if (newPin.isNotEmpty()) {
+                            target.put("members", JSONArray().apply { put(target.optString("adminId")) })
+                        }
                     }
                     saveServerGroups()
                     broadcastGroups()
