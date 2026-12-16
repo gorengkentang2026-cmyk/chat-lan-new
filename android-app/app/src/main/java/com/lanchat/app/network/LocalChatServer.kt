@@ -481,14 +481,37 @@ class LocalChatServer(
                     broadcastAll(inviteNotice)
                 }
             }
+            "remove_from_group" -> {
+                val gId = json.optString("groupId", "")
+                val targetUid = json.optString("targetUserId", "")
+                val target = groups.firstOrNull { it.optString("id") == gId }
+                if (target != null && target.optString("adminId") == session.userId && targetUid.isNotEmpty() && targetUid != session.userId) {
+                    val members = target.optJSONArray("members")
+                    if (members != null) {
+                        for (i in members.length() - 1 downTo 0) {
+                            if (members.optString(i) == targetUid) {
+                                members.remove(i)
+                            }
+                        }
+                    }
+                    saveServerGroups()
+                    broadcastGroups()
+                }
+            }
             "update_group" -> {
                 val gId = json.optString("groupId", "")
                 val gName = json.optString("name", "").trim()
                 val gAvatar = json.optString("avatarUrl", "")
+                val updatePin = json.optBoolean("updatePin", false)
+                val newPin = json.optString("pin", "").trim()
                 val target = groups.firstOrNull { it.optString("id") == gId }
                 if (target != null && target.optString("adminId") == session.userId) {
                     if (gName.isNotEmpty()) target.put("name", gName)
                     if (gAvatar.isNotEmpty()) target.put("avatarUrl", gAvatar)
+                    if (updatePin) {
+                        target.put("pin", newPin)
+                        target.put("hasPin", newPin.isNotEmpty())
+                    }
                     saveServerGroups()
                     broadcastGroups()
                 }
@@ -676,6 +699,18 @@ class LocalChatServer(
                     wsClients.filter { it.userId == targetUid }.forEach { sendText(it, json.toString()) }
                 } else if (roomId.isNotEmpty()) {
                     sendToRoom(roomId, json.toString())
+                }
+            }
+            "call_audio" -> {
+                val targetUid = json.optString("targetUserId", "")
+                val roomId = json.optString("roomId", "")
+                json.put("fromUserId", session.userId)
+                val payload = json.toString()
+                if (targetUid.isNotEmpty()) {
+                    wsClients.filter { it.userId == targetUid }.forEach { sendText(it, payload) }
+                } else if (roomId.isNotEmpty()) {
+                    wsClients.filter { it.userId != session.userId && (!roomId.startsWith("grp_") || isGroupMember(roomId, it.userId)) }
+                        .forEach { sendText(it, payload) }
                 }
             }
         }

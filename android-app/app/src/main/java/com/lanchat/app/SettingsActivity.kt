@@ -60,6 +60,8 @@ class SettingsActivity : AppCompatActivity() {
         binding.btnEditName.setOnClickListener { showRenameDialog() }
         if (ChatClientManager.avatarUriString.isNotBlank()) {
             runCatching { binding.ivSettingsAvatar.setImageURI(Uri.parse(ChatClientManager.avatarUriString)) }
+        } else {
+            binding.ivSettingsAvatar.setImageResource(R.drawable.ic_default_avatar)
         }
         binding.ivSettingsAvatar.setOnClickListener { pickAvatarLauncher.launch("image/*") }
         binding.btnDeleteAvatar.setOnClickListener {
@@ -72,7 +74,7 @@ class SettingsActivity : AppCompatActivity() {
                 ChatClientManager.avatarUriString = ""
                 ChatClientManager.uploadedAvatarUrl = ""
                 prefs.edit().remove("avatar_uri").remove("uploaded_avatar_url").apply()
-                binding.ivSettingsAvatar.setImageResource(R.mipmap.ic_launcher)
+                binding.ivSettingsAvatar.setImageResource(R.drawable.ic_default_avatar)
                 val payload = JSONObject().apply {
                     put("type", "update_profile")
                     put("userId", ChatClientManager.userId)

@@ -29,7 +29,7 @@ class OnlineUsersAdapter(
         val u = users[position]
         holder.tvName.text = u.name
         holder.tvPlatform.text = if (u.platform == "android") "📱 Android • Ketuk untuk DM" else "🌐 Web • Ketuk untuk DM"
-        ImageUploader.loadInto(scope, serverBaseUrl, u.avatarUrl, holder.ivAvatar)
+        ImageUploader.loadInto(scope, serverBaseUrl, u.avatarUrl, holder.ivAvatar, R.drawable.ic_default_avatar)
         holder.itemView.setOnClickListener { onUserClick(u) }
     }
 

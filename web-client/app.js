@@ -149,6 +149,8 @@
   const editGroupAvatarPlaceholder = document.getElementById('editGroupAvatarPlaceholder');
   const btnRenameGroupWeb = document.getElementById('btnRenameGroupWeb');
   const btnInviteMemberWeb = document.getElementById('btnInviteMemberWeb');
+  const btnRemoveMemberWeb = document.getElementById('btnRemoveMemberWeb');
+  const btnEditGroupPinWeb = document.getElementById('btnEditGroupPinWeb');
   const btnPromoteAdminWeb = document.getElementById('btnPromoteAdminWeb');
   const btnDeleteGroupWeb = document.getElementById('btnDeleteGroupWeb');
   const toggleWebNetworkBtn = document.getElementById('toggleWebNetworkBtn');
@@ -406,10 +408,22 @@
       const img = document.createElement('img');
       img.src = avatarUrl;
       img.alt = name || 'User';
-      img.onerror = () => { container.textContent = fallbackIcon || (name || '?').charAt(0).toUpperCase(); };
+      img.onerror = () => {
+        if (fallbackIcon !== '#') {
+          img.onerror = null;
+          img.src = 'default-avatar.jpg';
+        } else {
+          container.textContent = '#';
+        }
+      };
+      container.appendChild(img);
+    } else if (fallbackIcon !== '#') {
+      const img = document.createElement('img');
+      img.src = 'default-avatar.jpg';
+      img.alt = name || 'User';
       container.appendChild(img);
     } else {
-      container.textContent = fallbackIcon || (name || '?').charAt(0).toUpperCase();
+      container.textContent = '#';
     }
   }
 
@@ -1371,10 +1385,16 @@
     const match = val.match(/(?:^|\s)@([^\s@]*)$/);
     if (match) {
       const q = match[1].toLowerCase();
+      const grp = activeRoomId && activeRoomId.startsWith('grp_')
+        ? groupsListData.find((g) => g.id === activeRoomId)
+        : null;
       const allCand = [...usersListData, ...knownUsersData].filter((u, idx, arr) =>
         u.userId && u.userId !== userId && arr.findIndex((x) => x.userId === u.userId) === idx
       );
-      const candidates = allCand.filter((u) => u.name.toLowerCase().includes(q));
+      const candidates = allCand.filter((u) =>
+        (!grp || grp.adminId === u.userId || (grp.members || []).includes(u.userId)) &&
+        u.name.toLowerCase().includes(q)
+      );
       if (candidates.length > 0) {
         mentionPopup.innerHTML = '';
         candidates.forEach((u) => {
@@ -1579,6 +1599,8 @@
     }
     const isAdmin = grp.adminId === userId;
     btnInviteMemberWeb.classList.toggle('hidden', !isAdmin);
+    if (btnRemoveMemberWeb) btnRemoveMemberWeb.classList.toggle('hidden', !isAdmin);
+    if (btnEditGroupPinWeb) btnEditGroupPinWeb.classList.toggle('hidden', !isAdmin);
     btnPromoteAdminWeb.classList.toggle('hidden', !isAdmin);
     groupSettingsModal.classList.remove('hidden');
   }
@@ -1621,6 +1643,52 @@
     groupSettingsModal.classList.add('hidden');
     inviteMemberBtn.click();
   });
+
+  if (btnRemoveMemberWeb) {
+    btnRemoveMemberWeb.addEventListener('click', () => {
+      const grp = groupsListData.find((g) => g.id === activeRoomId);
+      if (!grp) return;
+      const allCand = [...usersListData, ...knownUsersData];
+      const members = (grp.members || [])
+        .filter((uid) => uid !== userId)
+        .map((uid) => {
+          const u = allCand.find((x) => x.userId === uid);
+          return { userId: uid, name: u ? u.name : uid };
+        });
+      if (members.length === 0) {
+        alert('Belum ada anggota lain di grup ini.');
+        return;
+      }
+      const listTxt = members.map((m, i) => `${i + 1}. ${m.name}`).join('\n');
+      const idxStr = prompt(`Pilih nomor anggota yang ingin dikeluarkan:\n${listTxt}`);
+      const idx = parseInt(idxStr, 10) - 1;
+      if (!isNaN(idx) && members[idx] && confirm(`Yakin mengeluarkan ${members[idx].name} dari grup "${grp.name}"?`)) {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: 'remove_from_group', groupId: grp.id, targetUserId: members[idx].userId }));
+        }
+        groupSettingsModal.classList.add('hidden');
+        showToast(`${members[idx].name} dikeluarkan dari grup`);
+      }
+    });
+  }
+
+  if (btnEditGroupPinWeb) {
+    btnEditGroupPinWeb.addEventListener('click', () => {
+      const grp = groupsListData.find((g) => g.id === activeRoomId);
+      if (!grp) return;
+      const newPin = prompt('Masukkan PIN baru untuk grup (kosongkan jika ingin Grup Terbuka tanpa PIN):', '');
+      if (newPin === null) return;
+      const clean = newPin.trim();
+      const msg = clean ? `Kunci grup "${grp.name}" dengan PIN baru?` : `Ubah grup "${grp.name}" menjadi Grup Terbuka tanpa PIN?`;
+      if (confirm(msg)) {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: 'update_group', groupId: grp.id, updatePin: true, pin: clean }));
+        }
+        groupSettingsModal.classList.add('hidden');
+        showToast(clean ? 'PIN grup diperbarui' : 'Grup sekarang Terbuka');
+      }
+    });
+  }
 
   btnPromoteAdminWeb.addEventListener('click', () => {
     const grp = groupsListData.find((g) => g.id === activeRoomId);

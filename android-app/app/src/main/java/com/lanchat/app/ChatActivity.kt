@@ -5,7 +5,11 @@ import android.app.Dialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.pm.PackageManager
+import android.media.AudioFormat
 import android.media.AudioManager
+import android.media.AudioRecord
+import android.media.AudioTrack
+import android.media.MediaRecorder
 import android.media.ToneGenerator
 import android.net.Uri
 import android.os.Bundle
@@ -13,6 +17,7 @@ import android.os.Handler
 import android.os.Looper
 import android.text.Editable
 import android.text.TextWatcher
+import android.util.Base64
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
@@ -60,6 +65,22 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
     private var callAccepted = false
     private var callSeconds = 0
     private var callTimerRunnable: Runnable? = null
+    @Volatile private var isAudioStreaming = false
+    @Volatile private var isMicMuted = false
+    private var audioTrack: AudioTrack? = null
+    private var audioRecordThread: Thread? = null
+    private var pendingCallAction: (() -> Unit)? = null
+
+    private val recordAudioPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            pendingCallAction?.invoke()
+            pendingCallAction = null
+        } else {
+            Toast.makeText(this, "Izin mikrofon diperlukan untuk suara panggilan", Toast.LENGTH_SHORT).show()
+            pendingCallAction?.invoke()
+            pendingCallAction = null
+        }
+    }
 
     private val reactionsList = arrayOf("👍", "❤️", "😂", "😮", "😢", "🔥")
 
@@ -262,6 +283,7 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
 
     override fun onDestroy() {
         super.onDestroy()
+        stopAudioStreaming()
         if (ChatClientManager.activeChatRoomId == roomId) {
             ChatClientManager.activeChatRoomId = null
         }
@@ -290,6 +312,8 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
         }
         if (avatarUrl.isNotBlank()) {
             ImageUploader.loadInto(lifecycleScope, ChatClientManager.serverBaseUrl, avatarUrl, binding.ivHeaderAvatar)
+        } else if (!roomId.startsWith("grp_")) {
+            binding.ivHeaderAvatar.setImageResource(R.drawable.ic_default_avatar)
         }
     }
 
@@ -359,11 +383,15 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
     }
 
     private fun showInlineMentionSuggestions(query: String, atIndex: Int, cursorIndex: Int) {
+        val grp = if (roomId.startsWith("grp_")) {
+            ChatClientManager.groupsList.firstOrNull { it.id == roomId }
+        } else null
         val users = (ChatClientManager.onlineUsers + ChatClientManager.knownUsers)
             .distinctBy { it.userId }
             .filter {
                 it.userId != ChatClientManager.userId &&
                     it.name.isNotBlank() &&
+                    (grp == null || grp.adminId == it.userId || grp.members.contains(it.userId)) &&
                     (query.isBlank() || it.name.contains(query, ignoreCase = true))
             }
 
@@ -423,6 +451,12 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
         if (isAdmin) {
             actions.add(AppStrings.tr(this, "invite_member_action"))
             callbacks.add { showAdminInviteDialog() }
+
+            actions.add("🚫 Keluarkan Anggota")
+            callbacks.add { showRemoveMemberDialog() }
+
+            actions.add("🔐 Ubah Akses Grup (Terbuka / PIN)")
+            callbacks.add { showEditGroupPinDialog() }
 
             actions.add(AppStrings.tr(this, "promote_admin_action"))
             callbacks.add { showPromoteAdminDialog() }
@@ -724,6 +758,7 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
     }
 
     private fun endCallAndCleanup(sendMissedCall: Boolean) {
+        stopAudioStreaming()
         callHandler.removeCallbacksAndMessages(null)
         callTimerRunnable?.let { callHandler.removeCallbacks(it) }
         runCatching {
@@ -812,6 +847,7 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
                     Toast.makeText(this, "$fromName menolak panggilan", Toast.LENGTH_SHORT).show()
                 }
                 "end" -> {
+                    stopAudioStreaming()
                     callHandler.removeCallbacksAndMessages(null)
                     runCatching { callToneGenerator?.stopTone() }
                     activeCallDialog?.dismiss()
@@ -822,29 +858,198 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
         }
     }
 
+    private fun showRemoveMemberDialog() {
+        val groupObj = ChatClientManager.groupsList.firstOrNull { it.id == roomId } ?: return
+        val allUsers = (ChatClientManager.onlineUsers + ChatClientManager.knownUsers).distinctBy { it.userId }
+        val members = groupObj.members
+            .filter { it != ChatClientManager.userId }
+            .map { uid ->
+                val found = allUsers.firstOrNull { it.userId == uid }
+                uid to (found?.name ?: uid)
+            }
+        if (members.isEmpty()) {
+            Toast.makeText(this, "Belum ada anggota lain di grup ini", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val names = members.map { it.second }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Keluarkan Anggota Grup")
+            .setItems(names) { _, which ->
+                val (uid, name) = members[which]
+                AlertDialog.Builder(this)
+                    .setTitle("Konfirmasi")
+                    .setMessage("Yakin ingin mengeluarkan $name dari grup \"$roomTitle\"?")
+                    .setPositiveButton("Ya, Keluarkan") { _, _ ->
+                        ChatClientManager.removeFromGroup(this, roomId, uid)
+                        Toast.makeText(this, "$name dikeluarkan dari grup", Toast.LENGTH_SHORT).show()
+                    }
+                    .setNegativeButton(AppStrings.tr(this, "cancel"), null)
+                    .show()
+            }
+            .setNegativeButton(AppStrings.tr(this, "cancel"), null)
+            .show()
+    }
+
+    private fun showEditGroupPinDialog() {
+        val opts = arrayOf("🌐 Grup Terbuka (Tanpa PIN)", "🔒 Grup Pakai PIN")
+        AlertDialog.Builder(this)
+            .setTitle("Akses Masuk Grup")
+            .setItems(opts) { _, which ->
+                if (which == 0) {
+                    AlertDialog.Builder(this)
+                        .setTitle("Konfirmasi")
+                        .setMessage("Ubah grup \"$roomTitle\" menjadi Grup Terbuka tanpa PIN?")
+                        .setPositiveButton("Ya") { _, _ ->
+                            ChatClientManager.updateGroupAccessPin(this, roomId, "")
+                            Toast.makeText(this, "Grup sekarang Terbuka", Toast.LENGTH_SHORT).show()
+                        }
+                        .setNegativeButton(AppStrings.tr(this, "cancel"), null)
+                        .show()
+                } else {
+                    val input = EditText(this).apply {
+                        hint = "Masukkan PIN baru (min 4 angka)"
+                        inputType = android.text.InputType.TYPE_CLASS_NUMBER
+                    }
+                    AlertDialog.Builder(this)
+                        .setTitle("Atur PIN Grup")
+                        .setView(input)
+                        .setPositiveButton("Simpan") { _, _ ->
+                            val newPin = input.text.toString().trim()
+                            if (newPin.isEmpty()) {
+                                Toast.makeText(this, "PIN tidak boleh kosong", Toast.LENGTH_SHORT).show()
+                                return@setPositiveButton
+                            }
+                            AlertDialog.Builder(this)
+                                .setTitle("Konfirmasi")
+                                .setMessage("Kunci grup \"$roomTitle\" dengan PIN baru?")
+                                .setPositiveButton("Ya") { _, _ ->
+                                    ChatClientManager.updateGroupAccessPin(this, roomId, newPin)
+                                    Toast.makeText(this, "PIN grup diperbarui", Toast.LENGTH_SHORT).show()
+                                }
+                                .setNegativeButton(AppStrings.tr(this, "cancel"), null)
+                                .show()
+                        }
+                        .setNegativeButton(AppStrings.tr(this, "cancel"), null)
+                        .show()
+                }
+            }
+            .setNegativeButton(AppStrings.tr(this, "cancel"), null)
+            .show()
+    }
+
     private fun showConnectedCallDialog(peerName: String, peerUid: String) {
         callSeconds = 0
+        isMicMuted = false
         activeCallDialog?.dismiss()
         val dlg = AlertDialog.Builder(this)
             .setTitle("📞 Terhubung • $peerName")
-            .setMessage("Durasi: 00:00")
+            .setMessage("Durasi: 00:00\n🎤 Mikrofon & Speaker Aktif")
             .setCancelable(false)
+            .setPositiveButton("🔇 Mute") { _, _ -> }
             .setNegativeButton("Akhiri Panggilan") { _, _ ->
                 endCallAndCleanup(sendMissedCall = false)
             }
             .show()
+        dlg.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
+            isMicMuted = !isMicMuted
+            dlg.getButton(AlertDialog.BUTTON_POSITIVE)?.text = if (isMicMuted) "🎤 Unmute" else "🔇 Mute"
+        }
         activeCallDialog = dlg
+        startAudioStreaming(peerUid)
         callTimerRunnable = object : Runnable {
             override fun run() {
                 if (dlg.isShowing) {
                     callSeconds++
                     val m = callSeconds / 60
                     val s = callSeconds % 60
-                    dlg.setMessage(String.format("Durasi: %02d:%02d", m, s))
+                    val micState = if (isMicMuted) "🔇 Mic Mati" else "🎤 Mic & Speaker Aktif"
+                    dlg.setMessage(String.format("Durasi: %02d:%02d\n%s", m, s, micState))
                     callHandler.postDelayed(this, 1000L)
                 }
             }
         }
         callHandler.postDelayed(callTimerRunnable!!, 1000L)
+    }
+
+    private fun startAudioStreaming(peerUid: String) {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            pendingCallAction = { startAudioStreaming(peerUid) }
+            recordAudioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            return
+        }
+        stopAudioStreaming()
+        isAudioStreaming = true
+        runCatching {
+            val am = getSystemService(AUDIO_SERVICE) as AudioManager
+            am.mode = AudioManager.MODE_IN_COMMUNICATION
+            am.isSpeakerphoneOn = true
+        }
+        val sampleRate = 8000
+        val outMin = AudioTrack.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT).coerceAtLeast(1280)
+        runCatching {
+            audioTrack = AudioTrack(
+                AudioManager.STREAM_VOICE_CALL,
+                sampleRate,
+                AudioFormat.CHANNEL_OUT_MONO,
+                AudioFormat.ENCODING_PCM_16BIT,
+                outMin,
+                AudioTrack.MODE_STREAM
+            ).apply { play() }
+        }
+        audioRecordThread = Thread {
+            val inMin = AudioRecord.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT).coerceAtLeast(1280)
+            var recorder: AudioRecord? = null
+            try {
+                recorder = AudioRecord(
+                    MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+                    sampleRate,
+                    AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT,
+                    inMin
+                )
+                if (recorder.state != AudioRecord.STATE_INITIALIZED) return@Thread
+                recorder.startRecording()
+                val buf = ByteArray(640)
+                while (isAudioStreaming) {
+                    val read = recorder.read(buf, 0, buf.size)
+                    if (read > 0 && !isMicMuted) {
+                        val b64 = Base64.encodeToString(buf, 0, read, Base64.NO_WRAP)
+                        val payload = JSONObject().apply {
+                            put("type", "call_audio")
+                            put("roomId", roomId)
+                            put("targetUserId", peerUid)
+                            put("data", b64)
+                        }.toString()
+                        ChatClientManager.sendRawJson(payload)
+                    }
+                }
+            } catch (_: SecurityException) {
+            } catch (_: Throwable) {
+            } finally {
+                runCatching { recorder?.stop() }
+                runCatching { recorder?.release() }
+            }
+        }.apply { start() }
+    }
+
+    private fun stopAudioStreaming() {
+        isAudioStreaming = false
+        runCatching { audioRecordThread?.interrupt() }
+        audioRecordThread = null
+        runCatching { audioTrack?.stop() }
+        runCatching { audioTrack?.release() }
+        audioTrack = null
+        runCatching {
+            val am = getSystemService(AUDIO_SERVICE) as AudioManager
+            am.mode = AudioManager.MODE_NORMAL
+        }
+    }
+
+    override fun onCallAudio(fromUserId: String, base64Pcm: String) {
+        if (!isAudioStreaming) return
+        runCatching {
+            val bytes = Base64.decode(base64Pcm, Base64.NO_WRAP)
+            audioTrack?.write(bytes, 0, bytes.size)
+        }
     }
 }

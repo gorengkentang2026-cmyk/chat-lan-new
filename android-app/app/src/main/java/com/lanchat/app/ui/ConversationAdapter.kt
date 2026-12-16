@@ -66,15 +66,16 @@ class ConversationAdapter(
         if (item.avatarUrl.isNotBlank()) {
             holder.tvIcon.visibility = View.GONE
             holder.ivAvatar.visibility = View.VISIBLE
-            ImageUploader.loadInto(scope, serverBaseUrlProvider(), item.avatarUrl, holder.ivAvatar)
+            ImageUploader.loadInto(scope, serverBaseUrlProvider(), item.avatarUrl, holder.ivAvatar, if (item.isGroup) null else R.drawable.ic_default_avatar)
         } else if (item.isGroup) {
             holder.ivAvatar.visibility = View.GONE
             holder.tvIcon.visibility = View.VISIBLE
             holder.tvIcon.text = if (item.roomId == "general") "🌐" else "#"
         } else {
-            holder.ivAvatar.visibility = View.GONE
-            holder.tvIcon.visibility = View.VISIBLE
-            holder.tvIcon.text = item.title.firstOrNull()?.uppercase() ?: "?"
+            holder.tvIcon.visibility = View.GONE
+            holder.ivAvatar.visibility = View.VISIBLE
+            holder.ivAvatar.tag = null
+            holder.ivAvatar.setImageResource(R.drawable.ic_default_avatar)
         }
 
         holder.itemView.setOnClickListener { onClick(item) }

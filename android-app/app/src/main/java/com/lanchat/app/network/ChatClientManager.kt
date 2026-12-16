@@ -53,6 +53,7 @@ object ChatClientManager {
         fun onError(message: String)
         fun onPinResult(groupId: String, ok: Boolean) {}
         fun onCallSignal(json: JSONObject) {}
+        fun onCallAudio(fromUserId: String, base64Pcm: String) {}
     }
 
     fun isMemberOfGroup(groupId: String): Boolean {
@@ -446,6 +447,39 @@ object ChatClientManager {
         sendRawJson(payload)
     }
 
+    fun removeFromGroup(context: Context, groupId: String, targetUserId: String) {
+        val idx = groupsList.indexOfFirst { it.id == groupId }
+        if (idx >= 0) {
+            val g = groupsList[idx]
+            groupsList[idx] = g.copy(members = g.members.filter { it != targetUserId })
+            ChatStorage.saveGroups(context.applicationContext, groupsList)
+            listeners.forEach { it.onStateUpdated() }
+        }
+        val payload = JSONObject().apply {
+            put("type", "remove_from_group")
+            put("groupId", groupId)
+            put("targetUserId", targetUserId)
+        }.toString()
+        sendRawJson(payload)
+    }
+
+    fun updateGroupAccessPin(context: Context, groupId: String, pin: String) {
+        val cleanPin = pin.trim()
+        val idx = groupsList.indexOfFirst { it.id == groupId }
+        if (idx >= 0) {
+            groupsList[idx] = groupsList[idx].copy(hasPin = cleanPin.isNotEmpty())
+            ChatStorage.saveGroups(context.applicationContext, groupsList)
+            listeners.forEach { it.onStateUpdated() }
+        }
+        val payload = JSONObject().apply {
+            put("type", "update_group")
+            put("groupId", groupId)
+            put("updatePin", true)
+            put("pin", cleanPin)
+        }.toString()
+        sendRawJson(payload)
+    }
+
     fun updateGroupName(context: Context, groupId: String, newName: String) {
         val clean = newName.trim()
         if (clean.isEmpty()) return
@@ -667,6 +701,13 @@ object ChatClientManager {
                     NotificationHelper.showChatNotification(context, callMsg)
                 }
                 listeners.forEach { it.onCallSignal(json) }
+            }
+            "call_audio" -> {
+                val fromUid = json.optString("fromUserId", "")
+                val pcmB64 = json.optString("data", "")
+                if (fromUid != userId && pcmB64.isNotEmpty()) {
+                    listeners.forEach { it.onCallAudio(fromUid, pcmB64) }
+                }
             }
             "react_message" -> {
                 val rId = json.optString("roomId", "general")

@@ -74,7 +74,12 @@ object ImageUploader {
             if (conn.responseCode in 200..299) {
                 val body = conn.inputStream.bufferedReader().readText()
                 val json = JSONObject(body)
-                return@withContext json.optString("url", null)
+                val uploadedUrl = json.optString("url", null)
+                if (!uploadedUrl.isNullOrBlank()) {
+                    memoryCache.put(cacheKeyFor(uploadedUrl), scaled)
+                    saveToDiskCache(context, uploadedUrl, scaled)
+                }
+                return@withContext uploadedUrl
             }
             null
         } catch (_: Exception) {
@@ -110,6 +115,33 @@ object ImageUploader {
         }
     }
 
+    private fun cacheKeyFor(urlOrPath: String): String {
+        val clean = urlOrPath.trim()
+        return if (clean.contains("/uploads/")) {
+            clean.substringAfterLast("/").replace(Regex("[^a-zA-Z0-9._-]"), "_")
+        } else {
+            clean.hashCode().toString()
+        }
+    }
+
+    private fun saveToDiskCache(context: Context, urlOrPath: String, bmp: Bitmap) {
+        runCatching {
+            val dir = java.io.File(context.filesDir, "img_cache").apply { mkdirs() }
+            val outFile = java.io.File(dir, cacheKeyFor(urlOrPath))
+            outFile.outputStream().use { fos ->
+                bmp.compress(Bitmap.CompressFormat.JPEG, 88, fos)
+            }
+        }
+    }
+
+    private fun loadFromDiskCache(context: Context, urlOrPath: String): Bitmap? {
+        return runCatching {
+            val dir = java.io.File(context.filesDir, "img_cache")
+            val f = java.io.File(dir, cacheKeyFor(urlOrPath))
+            if (f.exists() && f.length() > 0L) BitmapFactory.decodeFile(f.absolutePath) else null
+        }.getOrNull()
+    }
+
     fun loadInto(
         scope: CoroutineScope,
         serverBaseUrl: String,
@@ -132,10 +164,19 @@ object ImageUploader {
             else -> "$serverBaseUrl$relativeOrFullUrl"
         }
 
+        val memKey = cacheKeyFor(relativeOrFullUrl)
         imageView.tag = fullUrl
-        val cached = memoryCache.get(fullUrl)
+        val cached = memoryCache.get(memKey) ?: memoryCache.get(fullUrl)
         if (cached != null) {
             imageView.setImageBitmap(cached)
+            return
+        }
+
+        val appCtx = imageView.context.applicationContext
+        val diskCached = loadFromDiskCache(appCtx, relativeOrFullUrl)
+        if (diskCached != null) {
+            memoryCache.put(memKey, diskCached)
+            imageView.setImageBitmap(diskCached)
             return
         }
 
@@ -158,7 +199,9 @@ object ImageUploader {
                     conn.inputStream.use { BitmapFactory.decodeStream(it) }
                 }
                 if (bmp != null) {
+                    memoryCache.put(memKey, bmp)
                     memoryCache.put(fullUrl, bmp)
+                    saveToDiskCache(appCtx, relativeOrFullUrl, bmp)
                     withContext(Dispatchers.Main) {
                         if (imageView.tag == fullUrl) {
                             imageView.setImageBitmap(bmp)

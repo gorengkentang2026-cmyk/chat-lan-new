@@ -312,16 +312,30 @@ def handle_client(conn):
                             if target_uid not in target.setdefault("members", []):
                                 target["members"].append(target_uid)
                             broadcast_json({"type": "groups", "groups": public_groups()})
+                    elif mtype == "remove_from_group":
+                        gid = data.get("groupId", "")
+                        target_uid = data.get("targetUserId", "")
+                        target = next((g for g in groups if g.get("id") == gid), None)
+                        if target and target.get("adminId") == session["userId"] and target_uid and target_uid != session["userId"]:
+                            members = target.setdefault("members", [])
+                            if target_uid in members:
+                                members.remove(target_uid)
+                            broadcast_json({"type": "groups", "groups": public_groups()})
                     elif mtype == "update_group":
                         gid = data.get("groupId", "")
                         gname = data.get("name", "").strip()
                         gavatar = data.get("avatarUrl", "")
+                        update_pin = bool(data.get("updatePin", False))
+                        new_pin = data.get("pin", "").strip()
                         for g in groups:
                             if g.get("id") == gid and g.get("adminId") == session["userId"]:
                                 if gname:
                                     g["name"] = gname
                                 if gavatar:
                                     g["avatarUrl"] = gavatar
+                                if update_pin:
+                                    g["pin"] = new_pin
+                                    g["hasPin"] = bool(new_pin)
                                 broadcast_json({"type": "groups", "groups": public_groups()})
                                 break
                     elif mtype == "promote_group_admin":
@@ -450,6 +464,23 @@ def handle_client(conn):
                                             pass
                         elif room_id:
                             send_to_room(room_id, data)
+                    elif mtype == "call_audio":
+                        target_uid = data.get("targetUserId", "")
+                        room_id = data.get("roomId", "")
+                        data["fromUserId"] = session["userId"]
+                        payload = json.dumps(data).encode("utf-8")
+                        with clients_lock:
+                            for c in list(clients):
+                                if c["userId"] == session["userId"]:
+                                    continue
+                                if target_uid and c["userId"] != target_uid:
+                                    continue
+                                if not target_uid and room_id.startswith("grp_") and not is_group_member(room_id, c["userId"]):
+                                    continue
+                                try:
+                                    ws_send_frame(c["conn"], 0x1, payload)
+                                except Exception:
+                                    pass
             return
 
         if method == "OPTIONS":

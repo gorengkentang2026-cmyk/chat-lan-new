@@ -164,7 +164,7 @@ class ChatAdapter(
                 tvTick.setTextColor(tvTime.currentTextColor)
             }
         }
-        ImageUploader.loadInto(scope, serverBaseUrl, msg.avatarUrl, ivAvatar)
+        ImageUploader.loadInto(scope, serverBaseUrl, msg.avatarUrl, ivAvatar, com.lanchat.app.R.drawable.ic_default_avatar)
 
         if (msg.imageUrl.isNotBlank()) {
             ivPhoto.visibility = View.VISIBLE
