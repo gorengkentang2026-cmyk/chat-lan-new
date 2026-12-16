@@ -1,4 +1,4 @@
-name: Build Chat LAN APK
+name: Build RDA Messenger APK
 
 on:
   push:
@@ -9,7 +9,7 @@ on:
 
 jobs:
   build:
-    name: Build Chat LAN APK
+    name: Build RDA Messenger APK
     runs-on: ubuntu-latest
 
     steps:
@@ -38,8 +38,12 @@ jobs:
         working-directory: android-app
         run: gradle assembleRelease --no-daemon
 
+      - name: Rename APK with Version
+        run: |
+          cp android-app/app/build/outputs/apk/release/app-release.apk "android-app/app/build/outputs/apk/release/RDA-Messenger-v1.0.${{ github.run_number }}.apk"
+
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ChatLAN-APK-v1.0.${{ github.run_number }}
-          path: android-app/app/build/outputs/apk/release/app-release.apk
+          name: RDA-Messenger-v1.0.${{ github.run_number }}
+          path: android-app/app/build/outputs/apk/release/RDA-Messenger-v1.0.${{ github.run_number }}.apk
