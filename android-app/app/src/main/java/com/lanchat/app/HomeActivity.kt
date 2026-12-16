@@ -44,6 +44,7 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
     private var currentTab = "chats" // "chats", "active", "contacts"
 
     private var pendingNewGroupAvatarUrl = ""
+    private var incomingCallDialog: AlertDialog? = null
     private var pendingNewGroupPhotoLabel: TextView? = null
     private var pendingEditGroupId: String = ""
     private var pendingPinGroup: ChatGroup? = null
@@ -252,20 +253,24 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
         val fromUid = json.optString("fromUserId", "")
         val fromName = json.optString("fromName", "User")
         val sigRoom = json.optString("roomId", "")
-        if (fromUid == ChatClientManager.userId || action != "invite") return
+        if (fromUid == ChatClientManager.userId) return
+        if (action == "end" || action == "reject") {
+            runOnUiThread {
+                incomingCallDialog?.dismiss()
+                incomingCallDialog = null
+            }
+            return
+        }
+        if (action != "invite") return
         runOnUiThread {
             if (isFinishing || isDestroyed) return@runOnUiThread
-            val tg = runCatching {
-                android.media.ToneGenerator(android.media.AudioManager.STREAM_RING, 80).apply {
-                    startTone(android.media.ToneGenerator.TONE_SUP_RINGTONE, 2500)
-                }
-            }.getOrNull()
-            AlertDialog.Builder(this)
+            incomingCallDialog?.dismiss()
+            incomingCallDialog = AlertDialog.Builder(this)
                 .setTitle("📞 Panggilan Masuk")
                 .setMessage("$fromName sedang menelepon Anda...")
                 .setCancelable(false)
                 .setPositiveButton("Terima") { _, _ ->
-                    runCatching { tg?.stopTone(); tg?.release() }
+                    com.lanchat.app.network.NotificationHelper.cancelIncomingCallNotification(this)
                     val acc = JSONObject().apply {
                         put("type", "call_signal")
                         put("action", "accept")
@@ -274,10 +279,18 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
                     }.toString()
                     ChatClientManager.sendRawJson(acc)
                     val targetRoom = sigRoom.ifBlank { ChatClientManager.getDmRoomId(ChatClientManager.userId, fromUid) }
-                    openChatScreen(targetRoom, fromName, fromUid)
+                    val intent = android.content.Intent(this, ChatActivity::class.java).apply {
+                        putExtra("room_id", targetRoom)
+                        putExtra("room_title", fromName)
+                        putExtra("target_user_id", fromUid)
+                        putExtra("auto_start_call", true)
+                        putExtra("call_peer_name", fromName)
+                        putExtra("call_peer_uid", fromUid)
+                    }
+                    startActivity(intent)
                 }
                 .setNegativeButton("Tolak") { _, _ ->
-                    runCatching { tg?.stopTone(); tg?.release() }
+                    com.lanchat.app.network.NotificationHelper.cancelIncomingCallNotification(this)
                     val rej = JSONObject().apply {
                         put("type", "call_signal")
                         put("action", "reject")

@@ -78,15 +78,34 @@ object ChatClientManager {
 
     fun sendDeleteMessage(context: Context, roomId: String, messageId: String) {
         if (messageId.isBlank()) return
-        messagesByRoom[roomId]?.removeAll { it.id == messageId }
-        ChatStorage.saveMessages(context, messagesByRoom)
-        listeners.forEach { it.onStateUpdated() }
+        markMessageDeletedLocally(context, roomId, messageId)
         val payload = JSONObject().apply {
             put("type", "delete_message")
             put("messageId", messageId)
             put("roomId", roomId)
         }.toString()
         sendRawJson(payload)
+    }
+
+    private fun markMessageDeletedLocally(context: Context, roomId: String, messageId: String) {
+        val list = messagesByRoom[roomId]
+        if (list != null) {
+            val idx = list.indexOfFirst { it.id == messageId }
+            if (idx >= 0) {
+                list[idx] = list[idx].copy(
+                    text = "🚫 Pesan ini telah dihapus",
+                    imageUrl = "",
+                    videoUrl = "",
+                    sticker = "",
+                    replyToId = "",
+                    replyToName = "",
+                    replyToText = "",
+                    reactions = emptyMap()
+                )
+            }
+        }
+        ChatStorage.saveMessages(context, messagesByRoom)
+        listeners.forEach { it.onStateUpdated() }
     }
 
     private val listeners = java.util.concurrent.CopyOnWriteArraySet<Listener>()
@@ -443,6 +462,7 @@ object ChatClientManager {
             put("type", "update_group")
             put("groupId", groupId)
             put("avatarUrl", avatarUrl)
+            if (avatarUrl.isEmpty()) put("clearAvatar", true)
         }.toString()
         sendRawJson(payload)
     }
@@ -683,22 +703,18 @@ object ChatClientManager {
             "delete_message" -> {
                 val rId = json.optString("roomId", "general")
                 val msgId = json.optString("messageId", "")
-                messagesByRoom[rId]?.removeAll { it.id == msgId }
-                ChatStorage.saveMessages(context, messagesByRoom)
-                listeners.forEach { it.onStateUpdated() }
+                markMessageDeletedLocally(context, rId, msgId)
             }
             "call_signal" -> {
                 val action = json.optString("action", "")
                 val fromName = json.optString("fromName", "User")
                 val fromUid = json.optString("fromUserId", "")
-                if (action == "invite" && fromUid != userId && !isAppInForeground) {
-                    val callMsg = ChatMessage(
-                        roomId = json.optString("roomId", "general"),
-                        userId = fromUid,
-                        name = fromName,
-                        text = "📞 Panggilan suara masuk dari $fromName..."
-                    )
-                    NotificationHelper.showChatNotification(context, callMsg)
+                val sigRoom = json.optString("roomId", "general")
+                if (fromUid != userId) {
+                    when (action) {
+                        "invite" -> NotificationHelper.showIncomingCallNotification(context, fromName, fromUid, sigRoom)
+                        "accept", "reject", "end" -> NotificationHelper.cancelIncomingCallNotification(context)
+                    }
                 }
                 listeners.forEach { it.onCallSignal(json) }
             }

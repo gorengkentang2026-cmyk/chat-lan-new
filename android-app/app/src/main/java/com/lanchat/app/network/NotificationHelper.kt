@@ -7,7 +7,9 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.media.AudioAttributes
+import android.media.Ringtone
 import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import com.lanchat.app.HomeActivity
@@ -16,8 +18,24 @@ import com.lanchat.app.model.ChatMessage
 
 object NotificationHelper {
 
-    private fun getChannelId(sound: Boolean, vibrate: Boolean): String {
-        return "chatlan_v3_${if (sound) "s" else "ns"}_${if (vibrate) "v" else "nv"}"
+    private const val CALL_NOTIF_ID = 9901
+    private var activeCallRingtone: Ringtone? = null
+
+    fun getSelectedRingtoneUri(context: Context, isCall: Boolean = false): Uri {
+        val prefs = context.getSharedPreferences("chatlan_prefs", Context.MODE_PRIVATE)
+        val saved = prefs.getString("notif_ringtone_uri", "") ?: ""
+        if (saved.isNotBlank()) {
+            return Uri.parse(saved)
+        }
+        return RingtoneManager.getDefaultUri(
+            if (isCall) RingtoneManager.TYPE_RINGTONE else RingtoneManager.TYPE_NOTIFICATION
+        ) ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+    }
+
+    private fun getChannelId(context: Context, sound: Boolean, vibrate: Boolean): String {
+        val prefs = context.getSharedPreferences("chatlan_prefs", Context.MODE_PRIVATE)
+        val ringTag = (prefs.getString("notif_ringtone_uri", "") ?: "").hashCode()
+        return "chatlan_v4_${if (sound) "s" else "ns"}_${if (vibrate) "v" else "nv"}_$ringTag"
     }
 
     fun ensureChannel(context: Context) {
@@ -30,7 +48,7 @@ object NotificationHelper {
     }
 
     private fun ensureSpecificChannel(context: Context, sound: Boolean, vibrate: Boolean): String {
-        val chId = getChannelId(sound, vibrate)
+        val chId = getChannelId(context, sound, vibrate)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val nm = context.getSystemService(NotificationManager::class.java) ?: return chId
             if (nm.getNotificationChannel(chId) == null) {
@@ -45,7 +63,7 @@ object NotificationHelper {
                         vibrationPattern = longArrayOf(0, 180, 90, 180)
                     }
                     if (sound) {
-                        val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                        val uri = getSelectedRingtoneUri(context, isCall = false)
                         val attrs = AudioAttributes.Builder()
                             .setUsage(AudioAttributes.USAGE_NOTIFICATION_COMMUNICATION_INSTANT)
                             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
@@ -60,6 +78,89 @@ object NotificationHelper {
             }
         }
         return chId
+    }
+
+    private fun ensureCallChannel(context: Context): String {
+        val chId = "chatlan_call_v4"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val nm = context.getSystemService(NotificationManager::class.java) ?: return chId
+            if (nm.getNotificationChannel(chId) == null) {
+                val ch = NotificationChannel(
+                    chId,
+                    "Panggilan Masuk Chat LAN",
+                    NotificationManager.IMPORTANCE_HIGH
+                ).apply {
+                    enableLights(true)
+                    enableVibration(true)
+                    vibrationPattern = longArrayOf(0, 400, 250, 400, 250, 400)
+                    val uri = getSelectedRingtoneUri(context, isCall = true)
+                    val attrs = AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                    setSound(uri, attrs)
+                    description = "Notifikasi panggilan masuk real-time"
+                }
+                nm.createNotificationChannel(ch)
+            }
+        }
+        return chId
+    }
+
+    fun showIncomingCallNotification(context: Context, fromName: String, fromUid: String, roomId: String) {
+        runCatching {
+            val chId = ensureCallChannel(context)
+            val pi = PendingIntent.getActivity(
+                context,
+                CALL_NOTIF_ID,
+                Intent(context, HomeActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                },
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
+            val largeBmp = BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher)
+            val builder = NotificationCompat.Builder(context, chId)
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setLargeIcon(largeBmp)
+                .setContentTitle("📞 Panggilan Masuk")
+                .setContentText("$fromName sedang menelepon Anda...")
+                .setCategory(NotificationCompat.CATEGORY_CALL)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setPriority(NotificationCompat.PRIORITY_MAX)
+                .setOngoing(true)
+                .setAutoCancel(false)
+                .setVibrate(longArrayOf(0, 400, 250, 400, 250, 400))
+                .setFullScreenIntent(pi, true)
+                .setContentIntent(pi)
+
+            context.getSystemService(NotificationManager::class.java)?.notify(CALL_NOTIF_ID, builder.build())
+
+            val prefs = context.getSharedPreferences("chatlan_prefs", Context.MODE_PRIVATE)
+            if (prefs.getBoolean("notif_sound", true)) {
+                stopCallRingtone()
+                val ringUri = getSelectedRingtoneUri(context, isCall = true)
+                activeCallRingtone = RingtoneManager.getRingtone(context.applicationContext, ringUri)?.apply {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        isLooping = true
+                    }
+                    play()
+                }
+            }
+        }
+    }
+
+    fun cancelIncomingCallNotification(context: Context) {
+        runCatching {
+            stopCallRingtone()
+            context.getSystemService(NotificationManager::class.java)?.cancel(CALL_NOTIF_ID)
+        }
+    }
+
+    private fun stopCallRingtone() {
+        runCatching {
+            activeCallRingtone?.stop()
+            activeCallRingtone = null
+        }
     }
 
     fun showChatNotification(context: Context, msg: ChatMessage) {
@@ -97,7 +198,7 @@ object NotificationHelper {
                 .setContentIntent(pi)
 
             if (sound) {
-                builder.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION))
+                builder.setSound(getSelectedRingtoneUri(context, isCall = false))
             }
             if (vibrate) {
                 builder.setVibrate(longArrayOf(0, 180, 90, 180))

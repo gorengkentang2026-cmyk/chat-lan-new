@@ -5,6 +5,7 @@ import android.app.Dialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioRecord
@@ -12,6 +13,7 @@ import android.media.AudioTrack
 import android.media.MediaRecorder
 import android.media.ToneGenerator
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -253,6 +255,13 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
             override fun afterTextChanged(s: Editable?) {}
         })
         binding.btnCall.setOnClickListener { startVoiceCall() }
+
+        if (intent.getBooleanExtra("auto_start_call", false)) {
+            callAccepted = true
+            val pName = intent.getStringExtra("call_peer_name") ?: roomTitle
+            val pUid = intent.getStringExtra("call_peer_uid") ?: targetUserId
+            showConnectedCallDialog(pName, pUid)
+        }
         binding.btnRemovePhoto.setOnClickListener {
             pendingPhotoUrl = ""
             pendingVideoUrl = ""
@@ -449,6 +458,18 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
         callbacks.add { pickGroupAvatarLauncher.launch("image/*") }
 
         if (isAdmin) {
+            actions.add("🗑 Hapus Foto Profil Grup")
+            callbacks.add {
+                AlertDialog.Builder(this)
+                    .setTitle("Konfirmasi")
+                    .setMessage("Yakin ingin menghapus foto profil grup \"$roomTitle\"?")
+                    .setPositiveButton("Ya, Hapus") { _, _ ->
+                        ChatClientManager.updateGroupAvatar(this, roomId, "")
+                        Toast.makeText(this, "Foto profil grup dihapus", Toast.LENGTH_SHORT).show()
+                    }
+                    .setNegativeButton(AppStrings.tr(this, "cancel"), null)
+                    .show()
+            }
             actions.add(AppStrings.tr(this, "invite_member_action"))
             callbacks.add { showAdminInviteDialog() }
 
@@ -724,6 +745,11 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
     }
 
     private fun startVoiceCall() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            pendingCallAction = { startVoiceCall() }
+            recordAudioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            return
+        }
         callAccepted = false
         callSeconds = 0
         val payload = JSONObject().apply {
@@ -733,6 +759,7 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
             put("targetUserId", targetUserId)
         }.toString()
         ChatClientManager.sendRawJson(payload)
+        logCallEvent("📞 Memanggil...")
 
         runCatching {
             callToneGenerator?.release()
@@ -777,19 +804,27 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
         ChatClientManager.sendRawJson(endPayload)
 
         if (sendMissedCall) {
-            val missedMsg = ChatMessage(
-                id = "msg_${System.currentTimeMillis()}_${(100..999).random()}",
-                roomId = roomId,
-                type = "chat",
-                userId = ChatClientManager.userId,
-                name = ChatClientManager.displayName,
-                avatarUrl = ChatClientManager.uploadedAvatarUrl,
-                text = "📞 Panggilan tak terjawab (Miskol)",
-                status = "pending",
-                timestamp = System.currentTimeMillis()
-            )
-            ChatClientManager.sendChatMessage(this, missedMsg, targetUserId)
+            logCallEvent("📞 Panggilan tak terjawab (Miskol)")
+        } else if (callAccepted && callSeconds > 0) {
+            val m = callSeconds / 60
+            val s = callSeconds % 60
+            logCallEvent(String.format("📞 Panggilan suara selesai (%02d:%02d)", m, s))
         }
+    }
+
+    private fun logCallEvent(text: String) {
+        val callMsg = ChatMessage(
+            id = "msg_${System.currentTimeMillis()}_${(100..999).random()}",
+            roomId = roomId,
+            type = "chat",
+            userId = ChatClientManager.userId,
+            name = ChatClientManager.displayName,
+            avatarUrl = ChatClientManager.uploadedAvatarUrl,
+            text = text,
+            status = "pending",
+            timestamp = System.currentTimeMillis()
+        )
+        ChatClientManager.sendChatMessage(this, callMsg, targetUserId)
     }
 
     override fun onCallSignal(json: JSONObject) {
@@ -815,6 +850,7 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
                         .setCancelable(false)
                         .setPositiveButton("Terima") { _, _ ->
                             callAccepted = true
+                            com.lanchat.app.network.NotificationHelper.cancelIncomingCallNotification(this)
                             runCatching { callToneGenerator?.stopTone() }
                             val acc = JSONObject().apply {
                                 put("type", "call_signal")
@@ -826,6 +862,7 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
                             showConnectedCallDialog(fromName, fromUid)
                         }
                         .setNegativeButton("Tolak") { _, _ ->
+                            com.lanchat.app.network.NotificationHelper.cancelIncomingCallNotification(this)
                             runCatching { callToneGenerator?.stopTone() }
                             val rej = JSONObject().apply {
                                 put("type", "call_signal")
@@ -972,11 +1009,6 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
     }
 
     private fun startAudioStreaming(peerUid: String) {
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            pendingCallAction = { startAudioStreaming(peerUid) }
-            recordAudioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-            return
-        }
         stopAudioStreaming()
         isAudioStreaming = true
         runCatching {
@@ -984,32 +1016,71 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
             am.mode = AudioManager.MODE_IN_COMMUNICATION
             am.isSpeakerphoneOn = true
         }
-        val sampleRate = 8000
-        val outMin = AudioTrack.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT).coerceAtLeast(1280)
+        val sampleRate = 16000
+        val outMin = AudioTrack.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT).coerceAtLeast(2560)
         runCatching {
-            audioTrack = AudioTrack(
-                AudioManager.STREAM_VOICE_CALL,
-                sampleRate,
-                AudioFormat.CHANNEL_OUT_MONO,
-                AudioFormat.ENCODING_PCM_16BIT,
-                outMin,
-                AudioTrack.MODE_STREAM
-            ).apply { play() }
+            audioTrack = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                AudioTrack.Builder()
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                            .build()
+                    )
+                    .setAudioFormat(
+                        AudioFormat.Builder()
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .setSampleRate(sampleRate)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                            .build()
+                    )
+                    .setBufferSizeInBytes(outMin)
+                    .setTransferMode(AudioTrack.MODE_STREAM)
+                    .build()
+            } else {
+                @Suppress("DEPRECATION")
+                AudioTrack(
+                    AudioManager.STREAM_MUSIC,
+                    sampleRate,
+                    AudioFormat.CHANNEL_OUT_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT,
+                    outMin,
+                    AudioTrack.MODE_STREAM
+                )
+            }.apply {
+                setVolume(AudioTrack.getMaxVolume())
+                play()
+            }
+        }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            pendingCallAction = { startAudioStreaming(peerUid) }
+            recordAudioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            return
         }
         audioRecordThread = Thread {
-            val inMin = AudioRecord.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT).coerceAtLeast(1280)
+            val inMin = AudioRecord.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT).coerceAtLeast(2560)
             var recorder: AudioRecord? = null
             try {
                 recorder = AudioRecord(
-                    MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+                    MediaRecorder.AudioSource.MIC,
                     sampleRate,
                     AudioFormat.CHANNEL_IN_MONO,
                     AudioFormat.ENCODING_PCM_16BIT,
                     inMin
                 )
+                if (recorder.state != AudioRecord.STATE_INITIALIZED) {
+                    recorder.release()
+                    recorder = AudioRecord(
+                        MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+                        sampleRate,
+                        AudioFormat.CHANNEL_IN_MONO,
+                        AudioFormat.ENCODING_PCM_16BIT,
+                        inMin
+                    )
+                }
                 if (recorder.state != AudioRecord.STATE_INITIALIZED) return@Thread
                 recorder.startRecording()
-                val buf = ByteArray(640)
+                val buf = ByteArray(1280)
                 while (isAudioStreaming) {
                     val read = recorder.read(buf, 0, buf.size)
                     if (read > 0 && !isMicMuted) {

@@ -325,13 +325,16 @@ def handle_client(conn):
                         gid = data.get("groupId", "")
                         gname = data.get("name", "").strip()
                         gavatar = data.get("avatarUrl", "")
+                        clear_avatar = bool(data.get("clearAvatar", False))
                         update_pin = bool(data.get("updatePin", False))
                         new_pin = data.get("pin", "").strip()
                         for g in groups:
                             if g.get("id") == gid and g.get("adminId") == session["userId"]:
                                 if gname:
                                     g["name"] = gname
-                                if gavatar:
+                                if clear_avatar:
+                                    g["avatarUrl"] = ""
+                                elif gavatar:
                                     g["avatarUrl"] = gavatar
                                 if update_pin:
                                     g["pin"] = new_pin
@@ -420,7 +423,14 @@ def handle_client(conn):
                         is_grp_admin = bool(grp and grp.get("adminId") == session["userId"])
                         if msg_id and (target is None or target.get("userId") == session["userId"] or is_grp_admin):
                             if target in history:
-                                history.remove(target)
+                                target["text"] = "🚫 Pesan ini telah dihapus"
+                                target["imageUrl"] = ""
+                                target["videoUrl"] = ""
+                                target["sticker"] = ""
+                                target["replyToId"] = ""
+                                target["replyToName"] = ""
+                                target["replyToText"] = ""
+                                target["reactions"] = {}
                             resp_obj = {"type": "delete_message", "messageId": msg_id, "roomId": room_id}
                             send_to_room(room_id, resp_obj)
                     elif mtype == "react_message":

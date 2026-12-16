@@ -2,7 +2,10 @@ package com.lanchat.app
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Intent
+import android.media.RingtoneManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.widget.EditText
@@ -24,6 +27,35 @@ class SettingsActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivitySettingsBinding
     private val prefs by lazy { getSharedPreferences("chatlan_prefs", MODE_PRIVATE) }
+
+    private val pickRingtoneLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        if (res.resultCode == RESULT_OK) {
+            val data = res.data ?: return@registerForActivityResult
+            @Suppress("DEPRECATION")
+            val pickedUri: Uri? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                data.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI, Uri::class.java)
+            } else {
+                data.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+            }
+            val uriStr = pickedUri?.toString() ?: ""
+            val ringTitle = if (pickedUri != null) {
+                runCatching { RingtoneManager.getRingtone(this, pickedUri)?.getTitle(this) }.getOrNull() ?: "Nada Dering HP"
+            } else {
+                "Default HP"
+            }
+            val en = AppStrings.isEnglish(this)
+            val msg = if (en) "Set notification & call ringtone to \"$ringTitle\"?" else "Gunakan nada dering \"$ringTitle\" untuk notifikasi & panggilan?"
+            confirmSettingChange(msg) {
+                prefs.edit()
+                    .putString("notif_ringtone_uri", uriStr)
+                    .putString("notif_ringtone_name", ringTitle)
+                    .apply()
+                com.lanchat.app.network.NotificationHelper.ensureChannel(this)
+                updateNotifPrefsUi()
+                Toast.makeText(this, if (en) "Ringtone updated" else "Nada dering diperbarui", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
 
     private val pickAvatarLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri != null) {
@@ -202,6 +234,19 @@ class SettingsActivity : AppCompatActivity() {
                 prefs.edit().putBoolean("notif_vibrate", next).apply()
                 updateNotifPrefsUi()
             }
+        }
+        binding.btnSelectRingtone.setOnClickListener {
+            val existingStr = prefs.getString("notif_ringtone_uri", "") ?: ""
+            val existingUri = if (existingStr.isNotBlank()) Uri.parse(existingStr)
+            else RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
+                putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALL)
+                putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Pilih Nada Dering Bawaan HP")
+                putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+                putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+                putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, existingUri)
+            }
+            pickRingtoneLauncher.launch(intent)
         }
 
         // WiFi & IP (Buka / Tutup)
@@ -452,6 +497,7 @@ class SettingsActivity : AppCompatActivity() {
         binding.tvSecurityLabel.text = if (en) "🔒 App PIN Lock" else "🔒 Kunci PIN Aplikasi"
         binding.tvNotifSoundLabel.text = if (en) "🔔 Notification Sound" else "🔔 Nada Dering Notifikasi"
         binding.tvNotifVibrateLabel.text = if (en) "📳 Notification Vibration" else "📳 Getar Notifikasi"
+        binding.tvRingtoneLabel.text = if (en) "🎵 Phone Ringtone" else "🎵 Nada Dering HP"
         binding.btnDeleteAvatar.text = if (en) "🗑 Remove Photo" else "🗑 Hapus Foto Profil"
         updateNotifPrefsUi()
     }
@@ -460,7 +506,9 @@ class SettingsActivity : AppCompatActivity() {
         val en = AppStrings.isEnglish(this)
         val soundOn = prefs.getBoolean("notif_sound", true)
         val vibOn = prefs.getBoolean("notif_vibrate", true)
+        val ringName = prefs.getString("notif_ringtone_name", "") ?: ""
         binding.btnNotifSound.text = if (soundOn) (if (en) "🔊 Yes" else "🔊 Ya") else (if (en) "🔇 No" else "🔇 Tidak")
         binding.btnNotifVibrate.text = if (vibOn) (if (en) "📳 Yes" else "📳 Ya") else (if (en) "📴 No" else "📴 Tidak")
+        binding.btnSelectRingtone.text = ringName.ifBlank { if (en) "Default" else "Default HP" }
     }
 }

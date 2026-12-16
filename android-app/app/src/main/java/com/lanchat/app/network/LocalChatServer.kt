@@ -502,12 +502,17 @@ class LocalChatServer(
                 val gId = json.optString("groupId", "")
                 val gName = json.optString("name", "").trim()
                 val gAvatar = json.optString("avatarUrl", "")
+                val clearAvatar = json.optBoolean("clearAvatar", false)
                 val updatePin = json.optBoolean("updatePin", false)
                 val newPin = json.optString("pin", "").trim()
                 val target = groups.firstOrNull { it.optString("id") == gId }
                 if (target != null && target.optString("adminId") == session.userId) {
                     if (gName.isNotEmpty()) target.put("name", gName)
-                    if (gAvatar.isNotEmpty()) target.put("avatarUrl", gAvatar)
+                    if (clearAvatar) {
+                        target.put("avatarUrl", "")
+                    } else if (gAvatar.isNotEmpty()) {
+                        target.put("avatarUrl", gAvatar)
+                    }
                     if (updatePin) {
                         target.put("pin", newPin)
                         target.put("hasPin", newPin.isNotEmpty())
@@ -637,7 +642,14 @@ class LocalChatServer(
                     isGroupAdmin
                 if (canDelete && msgId.isNotEmpty()) {
                     if (target != null) {
-                        messageHistory.remove(target)
+                        target.put("text", "🚫 Pesan ini telah dihapus")
+                        target.put("imageUrl", "")
+                        target.put("videoUrl", "")
+                        target.put("sticker", "")
+                        target.put("replyToId", "")
+                        target.put("replyToName", "")
+                        target.put("replyToText", "")
+                        target.put("reactions", JSONObject())
                         saveServerHistory()
                     }
                     val resp = JSONObject().apply {

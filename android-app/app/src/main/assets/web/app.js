@@ -142,12 +142,14 @@
   const toggleBubbleColorBtn = document.getElementById('toggleBubbleColorBtn');
   const toggleNotifSoundBtn = document.getElementById('toggleNotifSoundBtn');
   const toggleNotifVibrateBtn = document.getElementById('toggleNotifVibrateBtn');
+  const toggleWebRingtoneBtn = document.getElementById('toggleWebRingtoneBtn');
   const groupSettingsModal = document.getElementById('groupSettingsModal');
   const closeGroupSettingsBtn = document.getElementById('closeGroupSettingsBtn');
   const editGroupAvatarInput = document.getElementById('editGroupAvatarInput');
   const editGroupAvatarPreview = document.getElementById('editGroupAvatarPreview');
   const editGroupAvatarPlaceholder = document.getElementById('editGroupAvatarPlaceholder');
   const btnRenameGroupWeb = document.getElementById('btnRenameGroupWeb');
+  const btnDeleteGroupPhotoWeb = document.getElementById('btnDeleteGroupPhotoWeb');
   const btnInviteMemberWeb = document.getElementById('btnInviteMemberWeb');
   const btnRemoveMemberWeb = document.getElementById('btnRemoveMemberWeb');
   const btnEditGroupPinWeb = document.getElementById('btnEditGroupPinWeb');
@@ -1092,11 +1094,28 @@
         } else if (data.type === 'delete_message') {
           const rId = data.roomId || 'general';
           if (messagesByRoom[rId]) {
-            messagesByRoom[rId] = messagesByRoom[rId].filter((m) => m.id !== data.messageId);
-            saveLocalHistory();
+            const targetMsg = messagesByRoom[rId].find((m) => m.id === data.messageId);
+            if (targetMsg) {
+              targetMsg.text = '🚫 Pesan ini telah dihapus';
+              targetMsg.imageUrl = '';
+              targetMsg.videoUrl = '';
+              targetMsg.sticker = '';
+              targetMsg.replyToId = '';
+              targetMsg.replyToName = '';
+              targetMsg.replyToText = '';
+              targetMsg.reactions = {};
+              saveLocalHistory();
+            }
           }
-          const el = messagesContainer.querySelector(`[data-msg-id="${data.messageId}"]`);
-          if (el) el.remove();
+          if (rId === activeRoomId) {
+            const el = messagesContainer.querySelector(`[data-msg-id="${data.messageId}"]`);
+            if (el) {
+              const bubble = el.querySelector('.msg-bubble');
+              if (bubble) {
+                bubble.innerHTML = '<div class="msg-text" style="font-style:italic;opacity:0.75;">🚫 Pesan ini telah dihapus</div>';
+              }
+            }
+          }
           renderConversations();
         } else if (data.type === 'call_signal') {
           if (data.fromUserId && data.fromUserId !== userId) {
@@ -1598,6 +1617,7 @@
       editGroupAvatarPlaceholder.classList.remove('hidden');
     }
     const isAdmin = grp.adminId === userId;
+    if (btnDeleteGroupPhotoWeb) btnDeleteGroupPhotoWeb.classList.toggle('hidden', !isAdmin);
     btnInviteMemberWeb.classList.toggle('hidden', !isAdmin);
     if (btnRemoveMemberWeb) btnRemoveMemberWeb.classList.toggle('hidden', !isAdmin);
     if (btnEditGroupPinWeb) btnEditGroupPinWeb.classList.toggle('hidden', !isAdmin);
@@ -1638,6 +1658,35 @@
       groupSettingsModal.classList.add('hidden');
     }
   });
+
+  if (btnDeleteGroupPhotoWeb) {
+    btnDeleteGroupPhotoWeb.addEventListener('click', () => {
+      const grp = groupsListData.find((g) => g.id === activeRoomId);
+      if (!grp) return;
+      if (confirm(`Yakin ingin menghapus foto profil grup "${grp.name}"?`)) {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: 'update_group', groupId: grp.id, clearAvatar: true }));
+        }
+        groupSettingsModal.classList.add('hidden');
+        showToast('Foto profil grup dihapus');
+      }
+    });
+  }
+
+  if (toggleWebRingtoneBtn) {
+    const tones = ['Modern', 'Klasik', 'Lembut'];
+    let curTone = safeGet('chatlan_ringtone', 'Modern');
+    toggleWebRingtoneBtn.textContent = `🎵 ${curTone}`;
+    toggleWebRingtoneBtn.addEventListener('click', () => {
+      const next = tones[(tones.indexOf(curTone) + 1) % tones.length];
+      if (confirm(`Ubah nada dering notifikasi ke "${next}"?`)) {
+        curTone = next;
+        safeSet('chatlan_ringtone', curTone);
+        toggleWebRingtoneBtn.textContent = `🎵 ${curTone}`;
+        playNotificationChime();
+      }
+    });
+  }
 
   btnInviteMemberWeb.addEventListener('click', () => {
     groupSettingsModal.classList.add('hidden');
