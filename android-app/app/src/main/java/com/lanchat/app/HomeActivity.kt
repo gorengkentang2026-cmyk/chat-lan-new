@@ -170,7 +170,7 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
         }
         AlertDialog.Builder(this)
-            .setTitle("🔒 Keamanan Chat LAN")
+            .setTitle("🔒 Keamanan RDA Messenger")
             .setMessage("Masukkan PIN aplikasi untuk melanjutkan.")
             .setView(input)
             .setCancelable(false)

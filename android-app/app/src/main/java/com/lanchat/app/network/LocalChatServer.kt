@@ -246,10 +246,18 @@ class LocalChatServer(
                     }
                 }
                 method == "GET" && path == "/api/ping" -> {
+                    val pkgInfo = runCatching { context.packageManager.getPackageInfo(context.packageName, 0) }.getOrNull()
+                    @Suppress("DEPRECATION")
+                    val vCode = if (pkgInfo != null) {
+                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) pkgInfo.longVersionCode.toInt() else pkgInfo.versionCode
+                    } else 1
+                    val vName = pkgInfo?.versionName ?: "1.0"
                     val resp = JSONObject().apply {
                         put("app", "RDAMessenger")
                         put("hostName", hostName)
                         put("online", wsClients.count { it.userId.isNotEmpty() })
+                        put("versionCode", vCode)
+                        put("versionName", vName)
                     }.toString()
                     writeHttpResponse(output, 200, "application/json", resp.toByteArray(Charsets.UTF_8))
                 }

@@ -87,6 +87,11 @@ class SettingsActivity : AppCompatActivity() {
 
         binding.btnSettingsBack.setOnClickListener { finish() }
 
+        val verName = runCatching {
+            packageManager.getPackageInfo(packageName, 0).versionName
+        }.getOrNull() ?: "1.0"
+        binding.tvAppVersion.text = "RDA Messenger v$verName"
+
         // Account Description
         binding.tvAccountName.text = ChatClientManager.displayName
         binding.btnEditName.setOnClickListener { showRenameDialog() }
