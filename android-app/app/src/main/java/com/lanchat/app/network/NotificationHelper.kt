@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.media.AudioAttributes
+import android.media.MediaPlayer
 import android.media.Ringtone
 import android.media.RingtoneManager
 import android.net.Uri
@@ -20,6 +21,7 @@ object NotificationHelper {
 
     private const val CALL_NOTIF_ID = 9901
     private var activeCallRingtone: Ringtone? = null
+    private var activeCallPlayer: MediaPlayer? = null
 
     fun getSelectedRingtoneUri(context: Context, isCall: Boolean = false): Uri {
         val prefs = context.getSharedPreferences("chatlan_prefs", Context.MODE_PRIVATE)
@@ -118,6 +120,30 @@ object NotificationHelper {
                 },
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             )
+            val acceptPi = PendingIntent.getActivity(
+                context,
+                CALL_NOTIF_ID + 1,
+                Intent(context, HomeActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    putExtra("call_notif_action", "accept")
+                    putExtra("call_from_uid", fromUid)
+                    putExtra("call_from_name", fromName)
+                    putExtra("call_room_id", roomId)
+                },
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
+            val rejectPi = PendingIntent.getActivity(
+                context,
+                CALL_NOTIF_ID + 2,
+                Intent(context, HomeActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    putExtra("call_notif_action", "reject")
+                    putExtra("call_from_uid", fromUid)
+                    putExtra("call_from_name", fromName)
+                    putExtra("call_room_id", roomId)
+                },
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
             val largeBmp = BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher)
             val builder = NotificationCompat.Builder(context, chId)
                 .setSmallIcon(R.mipmap.ic_launcher)
@@ -130,6 +156,8 @@ object NotificationHelper {
                 .setOngoing(true)
                 .setAutoCancel(false)
                 .setVibrate(longArrayOf(0, 400, 250, 400, 250, 400))
+                .addAction(0, "✅ Terima", acceptPi)
+                .addAction(0, "❌ Tolak", rejectPi)
                 .setFullScreenIntent(pi, true)
                 .setContentIntent(pi)
 
@@ -139,11 +167,27 @@ object NotificationHelper {
             if (prefs.getBoolean("notif_sound", true)) {
                 stopCallRingtone()
                 val ringUri = getSelectedRingtoneUri(context, isCall = true)
-                activeCallRingtone = RingtoneManager.getRingtone(context.applicationContext, ringUri)?.apply {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val startedPlayer = runCatching {
+                    MediaPlayer().apply {
+                        setDataSource(context.applicationContext, ringUri)
+                        setAudioAttributes(
+                            AudioAttributes.Builder()
+                                .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                                .build()
+                        )
                         isLooping = true
+                        prepare()
+                        start()
+                    }.also { activeCallPlayer = it }
+                }.isSuccess
+                if (!startedPlayer) {
+                    activeCallRingtone = RingtoneManager.getRingtone(context.applicationContext, ringUri)?.apply {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                            isLooping = true
+                        }
+                        play()
                     }
-                    play()
                 }
             }
         }
@@ -157,6 +201,11 @@ object NotificationHelper {
     }
 
     private fun stopCallRingtone() {
+        runCatching {
+            activeCallPlayer?.stop()
+            activeCallPlayer?.release()
+            activeCallPlayer = null
+        }
         runCatching {
             activeCallRingtone?.stop()
             activeCallRingtone = null

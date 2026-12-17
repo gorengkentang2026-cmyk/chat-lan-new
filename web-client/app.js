@@ -228,8 +228,8 @@
     searchChatInput.placeholder = en ? '🔍 Search chats, groups, or users...' : '🔍 Cari obrolan, grup, atau pengguna...';
     messageInput.placeholder = en ? 'Type a message...' : 'Ketik pesan...';
     webGuideBody.textContent = en
-      ? '1. ANDROID: Connect all phones to the same WiFi/Hotspot (no internet needed).\n2. BROWSER & APK: Open the Web Browser Address from Settings, or tap Download APK in Settings.\n3. PC HOST: Run pc-host/start-pc-host.bat (python pc-host/server.py).\n4. CAMERA, @MENTION & DRAFT: Tap + to take a photo directly with Camera; type @ to pick a contact; unsent messages are auto-saved as Drafts.\n5. CALL / MISKOL & GROUP EDIT: Tap 📞 to call (unanswered calls log as Miskol). Tap group header to edit group settings with confirmation. Deleting a message removes it for everyone.'
-      : '1. ANDROID: Hubungkan semua HP ke WiFi/Hotspot yang sama (tanpa internet).\n2. BROWSER & APK: Buka Alamat Web Browser dari Pengaturan, atau klik Unduh APK di menu Pengaturan.\n3. PC HOST: Jalankan pc-host/start-pc-host.bat (python pc-host/server.py).\n4. KAMERA, @MENTION & DRAFT: Ketuk + untuk foto kamera langsung; ketik @ untuk pilih kontak; pesan yang belum terkirim otomatis tersimpan sebagai Draft.\n5. TELFON / MISKOL & EDIT GRUP: Ketuk 📞 untuk menelepon (panggilan tak terjawab tercatat sebagai Miskol). Ketuk header grup untuk edit pengaturan grup. Hapus pesan otomatis terhapus di semua perangkat.';
+      ? '1. ANDROID & CONNECTING DEVICES: Connect all phones/laptops to the same WiFi/Hotspot (no internet needed). Open the Web Browser Address from Host Settings on other devices (never use 127.0.0.1 on other devices), or tap Download APK.\n2. NETWORK BUTTONS: Refresh IP updates your IP display after switching WiFi; Auto IP finds the Host automatically; Set as WiFi Host turns a phone into the server; Join This IP connects manually to the Host IP.\n3. PC HOST: Run pc-host/start-pc-host.bat (python pc-host/server.py).\n4. CAMERA, @MENTION & DRAFT: Tap + for Camera/Gallery; type @ to pick a contact; unsent text auto-saves as Draft.\n5. VOICE CALL & GROUPS: Tap 📞 to call. Tap group header to view members, edit/remove photo, invite/kick members, or change PIN. Deleted messages turn into "This message was deleted" for everyone.'
+      : '1. CARA PAKAI ANDROID & SAMBUNG KE PERANGKAT LAIN: Hubungkan semua HP/Laptop ke WiFi/Hotspot yang sama (tanpa internet). Buka Alamat Web Browser dari Pengaturan HP Host di perangkat lain (jangan pakai 127.0.0.1 di perangkat lain), atau klik Unduh APK.\n2. KEGUNAAN TOMBOL IP: Refresh IP memperbarui tampilan IP WiFi terbaru; Auto IP otomatis mencari Host; Jadikan Host WiFi menjadikan HP sebagai server utama; Gabung IP Ini menyambung manual ke IP Host.\n3. PC HOST: Jalankan pc-host/start-pc-host.bat (python pc-host/server.py).\n4. KAMERA, @MENTION & DRAFT: Ketuk + untuk foto kamera/galeri; ketik @ untuk pilih kontak; pesan belum terkirim otomatis jadi Draft.\n5. TELFON & GRUP: Ketuk 📞 untuk telfon. Ketuk header grup untuk lihat anggota, edit/hapus foto, undang/keluarkan anggota, atau ubah PIN. Pesan terhapus berubah menjadi "Pesan ini telah dihapus" di semua perangkat.';
     if (deleteWebAvatarBtn) deleteWebAvatarBtn.textContent = en ? '🗑 Remove Photo' : '🗑 Hapus Foto Profil';
   }
   applyThemeAndLang();
@@ -292,7 +292,7 @@
         roomId: activeRoomId,
         targetUserId: activeTargetUserId || ''
       }));
-      const cancelCall = !confirm(`📞 Memanggil ${activeRoomTitle.textContent}...\nKlik OK untuk tetap menunggu, atau Cancel untuk batalkan (Miskol).`);
+      const cancelCall = !confirm(`📞 Memanggil ${activeRoomTitle.textContent}...\nKlik OK untuk tetap menunggu, atau Cancel untuk batalkan.`);
       if (cancelCall) {
         ws.send(JSON.stringify({
           type: 'call_signal',
@@ -300,7 +300,7 @@
           roomId: activeRoomId,
           targetUserId: activeTargetUserId || ''
         }));
-        sendChatPayload({ text: '📞 Panggilan tak terjawab (Miskol)' });
+        sendChatPayload({ text: '📞 Panggilan tak terjawab' });
       }
     });
   }
@@ -1139,7 +1139,7 @@
               showToast(`📞 ${data.fromName || 'User'} menerima panggilan`);
             } else if (data.action === 'reject') {
               showToast(`📞 ${data.fromName || 'User'} menolak panggilan`);
-              sendChatPayload({ text: '📞 Panggilan tak terjawab (Miskol)' });
+              sendChatPayload({ text: '📞 Panggilan tak terjawab' });
             } else if (data.action === 'end') {
               showToast('📞 Panggilan berakhir');
             }

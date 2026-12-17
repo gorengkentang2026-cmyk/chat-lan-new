@@ -67,6 +67,7 @@ class SettingsActivity : AppCompatActivity() {
                 val url = ImageUploader.uploadImageUri(this@SettingsActivity, ChatClientManager.serverBaseUrl, Uri.parse(localUri), 400)
                 if (url != null) {
                     ChatClientManager.uploadedAvatarUrl = url
+                    prefs.edit().putString("uploaded_avatar_url", url).apply()
                     val payload = JSONObject().apply {
                         put("type", "update_profile")
                         put("userId", ChatClientManager.userId)
@@ -271,8 +272,15 @@ class SettingsActivity : AppCompatActivity() {
         binding.btnRefreshWifi.setOnClickListener {
             val fresh = UdpDiscovery.getLocalWifiIpAddress()
             binding.etIpAddress.setText(fresh)
-            ChatClientManager.isConnected = false
-            ChatClientManager.autoConnectOrHost(this, null)
+            binding.tvWifiModeInfo.text = "IP: $fresh • Mode: ${if (ChatClientManager.isHost) "Host WiFi" else "Client"}"
+            if (ChatClientManager.isHost) {
+                ChatClientManager.shareIp = fresh
+                binding.tvBrowserUrl.text = ChatClientManager.shareWebUrl
+            }
+            if (!ChatClientManager.isConnected && !ChatClientManager.isConnecting) {
+                val locked = if (prefs.getBoolean("is_ip_locked", false)) prefs.getString("locked_ip", null) else null
+                ChatClientManager.autoConnectOrHost(this, locked)
+            }
             Toast.makeText(this, "IP diperbarui: $fresh", Toast.LENGTH_SHORT).show()
         }
 
@@ -294,7 +302,7 @@ class SettingsActivity : AppCompatActivity() {
         binding.btnConnectIp.setOnClickListener {
             val ipVal = binding.etIpAddress.text.toString().trim()
             if (ipVal.isNotEmpty()) {
-                ChatClientManager.connectToHost(this, ipVal, isHostMode = false, shareAddress = ipVal)
+                ChatClientManager.connectToHost(this, ipVal, isHostMode = false, shareAddress = ipVal, force = true)
                 binding.tvBrowserUrl.text = "http://$ipVal:${ChatClientManager.port}"
                 Toast.makeText(this, "Menghubungkan ke $ipVal...", Toast.LENGTH_SHORT).show()
             }
@@ -416,47 +424,53 @@ class SettingsActivity : AppCompatActivity() {
     private fun getCompleteUsageGuide(): String {
         return if (AppStrings.isEnglish(this)) {
             """
-            1. ANDROID (OFFLINE WIFI)
-            • Connect all devices to the same WiFi or Hotspot (no internet quota needed).
+            1. HOW TO USE ANDROID APP & CONNECT DEVICES (OFFLINE WIFI)
+            • Connect all phones/laptops to the same WiFi or Hotspot (no internet quota needed).
             • Register once (First & Last Name + Profile Photo).
-            • The first device becomes WiFi Host automatically; other devices join automatically in the background.
+            • The first device becomes WiFi Host automatically; other devices connect automatically and contacts appear on the Home screen.
+            • To connect via Browser on another phone/laptop, open the "Web Browser Address" shown above (e.g. http://192.168.1.10:8080 — never use 127.0.0.1 on other devices).
 
-            2. WEB BROWSER (LAPTOP / PHONE)
-            • Open the "Web Browser Address" shown in Account Description above (e.g. http://192.168.1.10:8080) in Chrome/Safari/Edge on the same WiFi.
+            2. NETWORK BUTTONS EXPLAINED (WIFI & LAN IP)
+            • Refresh IP: Updates your device's latest WiFi IP display after switching WiFi without breaking active chats.
+            • Auto IP / Locked IP: Auto IP finds the Host automatically; Locked IP locks connection to one fixed Host IP.
+            • Set as WiFi Host: Makes this phone the main Host server for other devices to join.
+            • Join This IP: Manually connects this phone as a Client to the Host IP typed in the box.
 
             3. PC / LAPTOP HOST (OPTIONAL)
-            • Run pc-host/start-pc-host.bat (or: python pc-host/server.py).
-            • All Android & Browser devices on the same WiFi will connect to the PC IP.
+            • Run pc-host/start-pc-host.bat (or: python pc-host/server.py) so all phones & browsers connect to the PC IP.
 
-            4. CONTACTS, GROUPS & CHAT FEATURES
-            • Contacts appear automatically when users join the same WiFi, or tap "+ Add Contact" in the Contacts tab.
-            • Create Groups (Open or PIN-protected); tap the group header or menu to edit group name, photo, invite members, or promote Admin (with confirmation).
-            • Tap + to take a live Camera photo or send Gallery photo/video. Type @ to pop up a contact list for @mention.
-            • Unsent messages are auto-saved as Drafts. Tap 📞 to call (unanswered calls log as Miskol).
-            • Swipe right on a message to Reply; Long-press to React, Copy, or Delete (deleted messages vanish on all devices).
-            • You can also remove your profile photo or toggle notification Sound & Vibrate in Settings.
+            4. CONTACTS, GROUPS, CALLS & CHAT FEATURES
+            • Contacts appear automatically on the same WiFi, or tap "+ Add Contact" in Contacts tab.
+            • Create Groups (Open or PIN-protected); tap group header/menu to view members, rename, change/remove photo, invite/remove members, change PIN, or promote Admin (with confirmation).
+            • Tap + to take a live Camera photo or send Gallery photo/video. Type @ to pick a contact for @mention.
+            • Unsent messages are auto-saved as Drafts. Tap 📞 for voice calls (unanswered calls log as missed call).
+            • Swipe right to Reply; Long-press to React, Copy, or Delete ("This message was deleted" syncs across all devices).
+            • You can also remove your profile photo, pick a built-in phone ringtone, and toggle Sound/Vibrate in Settings.
             """.trimIndent()
         } else {
             """
-            1. APLIKASI ANDROID (TANPA INTERNET)
-            • Hubungkan semua HP ke WiFi atau Hotspot yang sama (tanpa kuota internet).
-            • Daftar 1 kali (Nama Depan, Belakang & Foto Profil).
-            • Perangkat pertama otomatis menjadi Host WiFi, perangkat lain otomatis tersambung.
+            1. CARA MEMAKAI APLIKASI ANDROID & MENYAMBUNGKAN KE PERANGKAT LAIN
+            • Hubungkan semua HP/Laptop ke WiFi atau Hotspot yang sama (bisa tanpa kuota internet).
+            • Daftar cukup 1 kali (Nama Depan, Nama Belakang & Foto Profil).
+            • Perangkat pertama otomatis menjadi Host WiFi, perangkat lain otomatis tersambung dan daftar kontak langsung muncul.
+            • Untuk menyambungkan perangkat lain lewat Browser (Chrome/Safari), buka "Alamat Web Browser" di kartu atas (misal http://10.116.119.6:8080 — jangan gunakan 127.0.0.1 di perangkat lain).
 
-            2. WEB BROWSER (LAPTOP / HP LAIN)
-            • Buka "Alamat Web Browser" yang tertera di Deskripsi Akun di atas (misal: http://192.168.1.10:8080) lewat Chrome/Safari/Edge di WiFi yang sama, atau unduh APK langsung dari menu Pengaturan Web.
+            2. KEGUNAAN TOMBOL JARINGAN (WIFI & IP LAN)
+            • Refresh IP: Memperbarui tampilan angka IP WiFi terbaru saat pindah jaringan tanpa memutus chat aktif.
+            • Auto IP / Locked IP: Auto IP otomatis mencari Host di WiFi aktif; Locked IP mengunci aplikasi ke 1 IP Host tertentu.
+            • Jadikan Host WiFi: Menjadikan HP Anda sebagai server utama agar perangkat lain terhubung ke HP ini.
+            • Gabung IP Ini: Menyambungkan HP Anda secara manual ke alamat IP milik perangkat yang sedang menjadi Host WiFi.
 
             3. PC / LAPTOP SEBAGAI HOST (OPSIONAL)
-            • Jalankan file pc-host/start-pc-host.bat (atau: python pc-host/server.py).
-            • Semua HP Android & Browser di WiFi yang sama akan terhubung ke IP PC tersebut.
+            • Jalankan file pc-host/start-pc-host.bat (atau: python pc-host/server.py) agar semua HP & Browser terhubung ke IP PC tersebut.
 
-            4. KONTAK, GRUP & FITUR CHAT TERBARU
+            4. KONTAK, GRUP, TELFON & FITUR CHAT
             • Kontak muncul otomatis di WiFi yang sama, atau tambah manual lewat tab Kontak -> "+ Kontak".
-            • Buat Grup (Terbuka atau Pakai PIN); ketuk header/menu grup untuk edit pengaturan grup (nama, foto, undang anggota, jadikan Admin) dengan konfirmasi.
-            • Ketuk + untuk ambil foto langsung dari Kamera atau kirim foto/video Galeri. Ketik @ untuk memunculkan daftar kontak @mention.
-            • Pesan yang belum terkirim otomatis tersimpan sebagai Draft. Ketuk 📞 untuk menelepon / Miskol.
-            • Geser kanan untuk Balas; Tekan lama untuk Reaksi, Salin, atau Hapus (pesan terhapus otomatis di semua perangkat/grup).
-            • Anda juga dapat menghapus foto profil dan mengatur Nada Dering / Getar notifikasi di Pengaturan.
+            • Buat Grup (Terbuka atau Pakai PIN); ketuk header/menu grup untuk lihat daftar anggota, edit nama/foto/hapus foto grup, undang/keluarkan anggota, ubah PIN, atau jadikan Admin (dengan konfirmasi).
+            • Ketuk + untuk ambil foto langsung dari Kamera atau kirim foto/video Galeri. Ketik @ untuk pilih kontak @mention.
+            • Pesan yang belum terkirim otomatis tersimpan sebagai Draft. Ketuk 📞 untuk telfon suara.
+            • Geser kanan untuk Balas; Tekan lama untuk Reaksi, Salin, atau Hapus (berubah menjadi "Pesan ini telah dihapus" di semua perangkat).
+            • Di Pengaturan Anda juga dapat menghapus foto profil, memilih nada dering bawaan HP, dan mengatur suara/getar notifikasi.
             """.trimIndent()
         }
     }

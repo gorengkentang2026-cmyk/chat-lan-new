@@ -188,12 +188,58 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
             .show()
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleCallNotificationIntent(intent)
+    }
+
+    private fun handleCallNotificationIntent(intent: Intent?) {
+        val act = intent?.getStringExtra("call_notif_action") ?: return
+        val fromUid = intent.getStringExtra("call_from_uid") ?: ""
+        val fromName = intent.getStringExtra("call_from_name") ?: "User"
+        val sigRoom = intent.getStringExtra("call_room_id") ?: ""
+        intent.removeExtra("call_notif_action")
+        ChatClientManager.pendingIncomingCall = null
+        com.lanchat.app.network.NotificationHelper.cancelIncomingCallNotification(this)
+        incomingCallDialog?.dismiss()
+        incomingCallDialog = null
+        if (act == "accept" && fromUid.isNotEmpty()) {
+            val acc = JSONObject().apply {
+                put("type", "call_signal")
+                put("action", "accept")
+                put("roomId", sigRoom)
+                put("targetUserId", fromUid)
+            }.toString()
+            ChatClientManager.sendRawJson(acc)
+            val targetRoom = sigRoom.ifBlank { ChatClientManager.getDmRoomId(ChatClientManager.userId, fromUid) }
+            startActivity(Intent(this, ChatActivity::class.java).apply {
+                putExtra("room_id", targetRoom)
+                putExtra("room_title", fromName)
+                putExtra("target_user_id", fromUid)
+                putExtra("auto_start_call", true)
+                putExtra("call_peer_name", fromName)
+                putExtra("call_peer_uid", fromUid)
+            })
+        } else if (act == "reject" && fromUid.isNotEmpty()) {
+            val rej = JSONObject().apply {
+                put("type", "call_signal")
+                put("action", "reject")
+                put("roomId", sigRoom)
+                put("targetUserId", fromUid)
+            }.toString()
+            ChatClientManager.sendRawJson(rej)
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         isForeground = true
         ChatClientManager.isAppInForeground = true
         ChatClientManager.activeChatRoomId = null
         checkAppSecurityPin()
+        handleCallNotificationIntent(intent)
+        ChatClientManager.pendingIncomingCall?.let { onCallSignal(it) }
         binding.etSearchChat.hint = AppStrings.tr(this, "search_hint")
         binding.fabNewGroup.text = if (currentTab == "contacts") {
             if (AppStrings.isEnglish(this)) "+ Add Contact" else "+ Kontak"
@@ -259,6 +305,7 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
         val sigRoom = json.optString("roomId", "")
         if (fromUid == ChatClientManager.userId) return
         if (action == "end" || action == "reject") {
+            ChatClientManager.pendingIncomingCall = null
             runOnUiThread {
                 incomingCallDialog?.dismiss()
                 incomingCallDialog = null
@@ -268,12 +315,13 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
         if (action != "invite") return
         runOnUiThread {
             if (isFinishing || isDestroyed) return@runOnUiThread
-            incomingCallDialog?.dismiss()
+            if (incomingCallDialog?.isShowing == true) return@runOnUiThread
             incomingCallDialog = AlertDialog.Builder(this)
                 .setTitle("📞 Panggilan Masuk")
                 .setMessage("$fromName sedang menelepon Anda...")
                 .setCancelable(false)
                 .setPositiveButton("Terima") { _, _ ->
+                    ChatClientManager.pendingIncomingCall = null
                     com.lanchat.app.network.NotificationHelper.cancelIncomingCallNotification(this)
                     val acc = JSONObject().apply {
                         put("type", "call_signal")
@@ -294,6 +342,7 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
                     startActivity(intent)
                 }
                 .setNegativeButton("Tolak") { _, _ ->
+                    ChatClientManager.pendingIncomingCall = null
                     com.lanchat.app.network.NotificationHelper.cancelIncomingCallNotification(this)
                     val rej = JSONObject().apply {
                         put("type", "call_signal")

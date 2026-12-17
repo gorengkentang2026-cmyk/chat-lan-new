@@ -792,7 +792,7 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
             .setTitle("📞 Memanggil $roomTitle")
             .setMessage("Berdering... Menunggu jawaban")
             .setCancelable(false)
-            .setNegativeButton("Batalkan / Miskol") { _, _ ->
+            .setNegativeButton("Batalkan") { _, _ ->
                 endCallAndCleanup(sendMissedCall = !callAccepted)
             }
             .show()
@@ -824,7 +824,7 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
         ChatClientManager.sendRawJson(endPayload)
 
         if (sendMissedCall) {
-            logCallEvent("📞 Panggilan tak terjawab (Miskol)")
+            logCallEvent("📞 Panggilan tak terjawab")
         } else if (callAccepted && callSeconds > 0) {
             val m = callSeconds / 60
             val s = callSeconds % 60
@@ -853,41 +853,41 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
         val fromName = json.optString("fromName", "User")
         val sigRoom = json.optString("roomId", "")
         if (fromUid == ChatClientManager.userId) return
-        if (sigRoom.isNotEmpty() && sigRoom != roomId && targetUserId != fromUid) return
+        if (action != "invite" && sigRoom.isNotEmpty() && sigRoom != roomId && targetUserId != fromUid) return
 
         runOnUiThread {
+            if (isFinishing || isDestroyed) return@runOnUiThread
             when (action) {
                 "invite" -> {
-                    runCatching {
-                        callToneGenerator?.release()
-                        callToneGenerator = ToneGenerator(AudioManager.STREAM_RING, 80)
-                        callToneGenerator?.startTone(ToneGenerator.TONE_SUP_RINGTONE, 3000)
-                    }
-                    activeCallDialog?.dismiss()
+                    if (activeCallDialog?.isShowing == true) return@runOnUiThread
                     activeCallDialog = AlertDialog.Builder(this)
                         .setTitle("📞 Panggilan Masuk")
                         .setMessage("$fromName sedang menelepon Anda...")
                         .setCancelable(false)
                         .setPositiveButton("Terima") { _, _ ->
                             callAccepted = true
+                            ChatClientManager.pendingIncomingCall = null
                             com.lanchat.app.network.NotificationHelper.cancelIncomingCallNotification(this)
                             runCatching { callToneGenerator?.stopTone() }
+                            val replyRoom = sigRoom.ifBlank { roomId }
                             val acc = JSONObject().apply {
                                 put("type", "call_signal")
                                 put("action", "accept")
-                                put("roomId", roomId)
+                                put("roomId", replyRoom)
                                 put("targetUserId", fromUid)
                             }.toString()
                             ChatClientManager.sendRawJson(acc)
                             showConnectedCallDialog(fromName, fromUid)
                         }
                         .setNegativeButton("Tolak") { _, _ ->
+                            ChatClientManager.pendingIncomingCall = null
                             com.lanchat.app.network.NotificationHelper.cancelIncomingCallNotification(this)
                             runCatching { callToneGenerator?.stopTone() }
+                            val replyRoom = sigRoom.ifBlank { roomId }
                             val rej = JSONObject().apply {
                                 put("type", "call_signal")
                                 put("action", "reject")
-                                put("roomId", roomId)
+                                put("roomId", replyRoom)
                                 put("targetUserId", fromUid)
                             }.toString()
                             ChatClientManager.sendRawJson(rej)

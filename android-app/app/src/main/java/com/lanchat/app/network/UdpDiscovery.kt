@@ -214,20 +214,21 @@ object UdpDiscovery {
                     var sock: Socket? = null
                     try {
                         sock = Socket()
-                        sock.connect(InetSocketAddress(targetIp, port), 900)
+                        sock.connect(InetSocketAddress(targetIp, port), 450)
                         sock.close()
 
                         val conn = (URL("http://$targetIp:$port/api/ping").openConnection() as HttpURLConnection).apply {
-                            connectTimeout = 600
-                            readTimeout = 600
+                            connectTimeout = 500
+                            readTimeout = 500
                         }
                         if (conn.responseCode == 200) {
                             val body = conn.inputStream.bufferedReader().readText()
                             val json = JSONObject(body)
-                            if (json.optString("app") == "ChatLAN") {
+                            val appTag = json.optString("app")
+                            if (appTag == "RDAMessenger" || appTag == "ChatLAN") {
                                 onRoomFound(
                                     DiscoveredRoom(
-                                        hostName = json.optString("hostName", "Chat LAN Room"),
+                                        hostName = json.optString("hostName", "RDA Messenger"),
                                         ipAddress = targetIp,
                                         port = port,
                                         onlineCount = json.optInt("online", 0)

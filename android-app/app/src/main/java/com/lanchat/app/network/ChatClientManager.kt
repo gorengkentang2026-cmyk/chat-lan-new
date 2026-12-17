@@ -2,6 +2,10 @@ package com.lanchat.app.network
 
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import androidx.core.content.ContextCompat
 import com.lanchat.app.model.ChatGroup
 import com.lanchat.app.model.ChatMessage
@@ -39,6 +43,7 @@ object ChatClientManager {
     @Volatile var isAppInForeground: Boolean = false
     var isAppUnlocked: Boolean = false
     var activeChatRoomId: String? = null
+    @Volatile var pendingIncomingCall: JSONObject? = null
 
     val onlineUsers = java.util.concurrent.CopyOnWriteArrayList<ChatUser>()
     val knownUsers = java.util.concurrent.CopyOnWriteArrayList<ChatUser>()
@@ -135,6 +140,10 @@ object ChatClientManager {
         deviceId = devId
         displayName = name
         avatarUriString = avatarUri
+        if (uploadedAvatarUrl.isBlank()) {
+            uploadedAvatarUrl = context.getSharedPreferences("chatlan_prefs", Context.MODE_PRIVATE)
+                .getString("uploaded_avatar_url", "") ?: ""
+        }
 
         if (messagesByRoom.isEmpty()) {
             messagesByRoom.putAll(ChatStorage.loadMessages(context))
@@ -146,9 +155,31 @@ object ChatClientManager {
             knownUsers.addAll(ChatStorage.loadKnownUsers(context))
         }
 
+        bindProcessToWifi(context.applicationContext)
         startPeerSync(context.applicationContext)
-        ensureBackgroundServerRunning(context.applicationContext)
         NotificationHelper.ensureChannel(context.applicationContext)
+    }
+
+    private var wifiCallbackRegistered = false
+    private var reconnectFailCount = 0
+
+    private fun bindProcessToWifi(appCtx: Context) {
+        if (wifiCallbackRegistered) return
+        wifiCallbackRegistered = true
+        runCatching {
+            val cm = appCtx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+            val req = NetworkRequest.Builder()
+                .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                .build()
+            cm.registerNetworkCallback(req, object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    runCatching { cm.bindProcessToNetwork(network) }
+                }
+                override fun onLost(network: Network) {
+                    runCatching { cm.bindProcessToNetwork(null) }
+                }
+            })
+        }
     }
 
     fun ensureBackgroundServerRunning(context: Context) {
@@ -183,7 +214,14 @@ object ChatClientManager {
                 val oIdx = onlineUsers.indexOfFirst { it.userId == uid }
                 if (oIdx >= 0) onlineUsers[oIdx] = u else onlineUsers.add(u)
                 val kIdx = knownUsers.indexOfFirst { it.userId == uid }
-                if (kIdx >= 0) knownUsers[kIdx] = u else knownUsers.add(u)
+                if (kIdx >= 0) {
+                    val prevAv = knownUsers[kIdx].avatarUrl
+                    knownUsers[kIdx] = if (avatarUrl.isBlank() && prevAv.isNotBlank()) {
+                        u.copy(avatarUrl = prevAv)
+                    } else u
+                } else {
+                    knownUsers.add(u)
+                }
                 ChatStorage.saveKnownUsers(appCtx, knownUsers)
                 scope.launch { listeners.forEach { it.onStateUpdated() } }
             }
@@ -257,6 +295,9 @@ object ChatClientManager {
         if (!force && (isConnected || isConnecting)) return
         isConnecting = true
         val appCtx = context.applicationContext
+        if (!isHostMode) {
+            runCatching { appCtx.stopService(Intent(appCtx, ChatHostService::class.java)) }
+        }
         hostIp = targetIp
         isHost = isHostMode
         shareIp = shareAddress
@@ -270,6 +311,7 @@ object ChatClientManager {
             onConnected = {
                 isConnecting = false
                 isConnected = true
+                reconnectFailCount = 0
                 scope.launch {
                     notifyStatus(if (isHost) "● Host WiFi ($shareIp)" else "● Terhubung ke $hostIp")
                     if (avatarUriString.isNotBlank() && uploadedAvatarUrl.isBlank()) {
@@ -290,6 +332,33 @@ object ChatClientManager {
                         put("platform", "android")
                     }.toString()
                     wsClient?.send(scope, joinJson)
+                    if (isHost) {
+                        scope.launch {
+                            delay(4000)
+                            var checks = 0
+                            while (isHost && isConnected && checks < 5) {
+                                checks++
+                                val myLocalIp = UdpDiscovery.getLocalWifiIpAddress()
+                                var switched = false
+                                val job = UdpDiscovery.scanRooms(appCtx, scope, port) { room ->
+                                    if (!switched && room.ipAddress != myLocalIp && room.ipAddress != "127.0.0.1") {
+                                        val myCount = onlineUsers.size
+                                        val shouldStepDown = room.onlineCount > myCount ||
+                                            (room.onlineCount == myCount && room.ipAddress < myLocalIp)
+                                        if (shouldStepDown) {
+                                            switched = true
+                                            scope.launch {
+                                                connectToHost(appCtx, room.ipAddress, isHostMode = false, shareAddress = room.ipAddress, force = true)
+                                            }
+                                        }
+                                    }
+                                }
+                                job.join()
+                                if (switched || !isHost) break
+                                delay(10000)
+                            }
+                        }
+                    }
                 }
             },
             onMessage = { raw ->
@@ -298,8 +367,9 @@ object ChatClientManager {
             onDisconnected = {
                 isConnecting = false
                 isConnected = false
+                reconnectFailCount++
                 scope.launch {
-                    notifyStatus(if (isHost) "Menjaga Host WiFi..." else "Menyambung ulang ke $hostIp...")
+                    notifyStatus(if (isHost) "Menjaga Host WiFi..." else "Menyambung ulang...")
                     delay(2000)
                     if (!isConnected && !isConnecting) {
                         val prefs = appCtx.getSharedPreferences("chatlan_prefs", Context.MODE_PRIVATE)
@@ -310,10 +380,10 @@ object ChatClientManager {
                             startAsHost(appCtx, shareIp)
                         } else if (!locked.isNullOrBlank()) {
                             connectToHost(appCtx, locked, isHostMode = false, shareAddress = locked)
-                        } else if (hostIp != "127.0.0.1") {
-                            // Coba sambung ulang ke IP Host yang sama dulu agar IP tidak berubah-ubah
+                        } else if (hostIp != "127.0.0.1" && reconnectFailCount <= 2) {
                             connectToHost(appCtx, hostIp, isHostMode = false, shareAddress = hostIp)
                         } else {
+                            reconnectFailCount = 0
                             autoConnectOrHost(appCtx, null)
                         }
                     }
@@ -614,14 +684,22 @@ object ChatClientManager {
                 parseAllAccounts(context, json.optJSONArray("allAccounts"))
                 val arr = json.optJSONArray("messages")
                 if (arr != null) {
+                    val touchedRooms = mutableSetOf<String>()
                     for (i in 0 until arr.length()) {
                         val o = arr.optJSONObject(i) ?: continue
                         val msg = ChatStorage.jsonToMessage(o)
                         if (msg.roomId.startsWith("grp_") && !isMemberOfGroup(msg.roomId)) continue
                         val list = messagesByRoom.getOrPut(msg.roomId) { mutableListOf() }
-                        if (msg.id.isBlank() || list.none { it.id == msg.id }) {
+                        val idx = if (msg.id.isNotBlank()) list.indexOfFirst { it.id == msg.id } else -1
+                        if (idx >= 0) {
+                            list[idx] = msg
+                        } else {
                             list.add(msg)
                         }
+                        touchedRooms.add(msg.roomId)
+                    }
+                    touchedRooms.forEach { rId ->
+                        messagesByRoom[rId]?.sortBy { it.timestamp }
                     }
                     ChatStorage.saveMessages(context, messagesByRoom)
                 }
@@ -724,8 +802,14 @@ object ChatClientManager {
                 val sigRoom = json.optString("roomId", "general")
                 if (fromUid != userId) {
                     when (action) {
-                        "invite" -> NotificationHelper.showIncomingCallNotification(context, fromName, fromUid, sigRoom)
-                        "accept", "reject", "end" -> NotificationHelper.cancelIncomingCallNotification(context)
+                        "invite" -> {
+                            pendingIncomingCall = json
+                            NotificationHelper.showIncomingCallNotification(context, fromName, fromUid, sigRoom)
+                        }
+                        "accept", "reject", "end" -> {
+                            pendingIncomingCall = null
+                            NotificationHelper.cancelIncomingCallNotification(context)
+                        }
                     }
                 }
                 listeners.forEach { it.onCallSignal(json) }
