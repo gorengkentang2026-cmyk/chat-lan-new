@@ -422,10 +422,16 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
     private fun rebuildConversations() {
         val en = AppStrings.isEnglish(this)
         val onlineIds = ChatClientManager.onlineUsers.map { it.userId }.toSet()
-        val otherOnline = ChatClientManager.onlineUsers.filter { it.userId != ChatClientManager.userId }
+        val otherOnline = ChatClientManager.onlineUsers.filter {
+            it.userId != ChatClientManager.userId && !ChatClientManager.hiddenContactIds.contains(it.userId)
+        }
         val allContacts = (ChatClientManager.onlineUsers + ChatClientManager.knownUsers)
             .distinctBy { it.userId }
-            .filter { it.userId != ChatClientManager.userId && it.userId.isNotBlank() }
+            .filter {
+                it.userId != ChatClientManager.userId &&
+                    it.userId.isNotBlank() &&
+                    !ChatClientManager.hiddenContactIds.contains(it.userId)
+            }
 
         binding.tabChats.text = if (en) "Chats" else "Obrolan"
         binding.tabActive.text = if (en) "Active (${otherOnline.size})" else "Aktif (${otherOnline.size})"

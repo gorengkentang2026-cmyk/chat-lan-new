@@ -277,19 +277,22 @@ def handle_client(conn):
                         broadcast_json({"type": "users", "users": build_users_list()})
                         broadcast_json({"type": "all_accounts", "accounts": list(registered_accounts.values())})
                     elif mtype == "create_group":
+                        gid = data.get("id", "").strip() or f"grp_{uuid.uuid4().hex[:8]}"
                         gname = data.get("name", "").strip()
                         gavatar = data.get("avatarUrl", "")
                         gpin = data.get("pin", "").strip()
                         if gname:
-                            groups.append({
-                                "id": f"grp_{uuid.uuid4().hex[:8]}",
-                                "name": gname,
-                                "avatarUrl": gavatar,
-                                "adminId": session["userId"],
-                                "pin": gpin,
-                                "hasPin": bool(gpin),
-                                "members": [session["userId"]],
-                            })
+                            existing = next((g for g in groups if g.get("id") == gid or g.get("name", "").lower() == gname.lower()), None)
+                            if not existing:
+                                groups.append({
+                                    "id": gid,
+                                    "name": gname,
+                                    "avatarUrl": gavatar,
+                                    "adminId": session["userId"],
+                                    "pin": gpin,
+                                    "hasPin": bool(gpin),
+                                    "members": [session["userId"]],
+                                })
                             broadcast_json({"type": "groups", "groups": public_groups()})
                     elif mtype == "verify_group_pin":
                         gid = data.get("groupId", "")

@@ -47,6 +47,7 @@ object ChatClientManager {
 
     val onlineUsers = java.util.concurrent.CopyOnWriteArrayList<ChatUser>()
     val knownUsers = java.util.concurrent.CopyOnWriteArrayList<ChatUser>()
+    val hiddenContactIds = java.util.concurrent.CopyOnWriteArraySet<String>()
     val groupsList = java.util.concurrent.CopyOnWriteArrayList<ChatGroup>()
     val messagesByRoom = java.util.concurrent.ConcurrentHashMap<String, MutableList<ChatMessage>>()
     val unreadByRoom = java.util.concurrent.ConcurrentHashMap<String, Int>()
@@ -154,6 +155,9 @@ object ChatClientManager {
         if (knownUsers.isEmpty()) {
             knownUsers.addAll(ChatStorage.loadKnownUsers(context))
         }
+        val savedHidden = context.getSharedPreferences("chatlan_prefs", Context.MODE_PRIVATE)
+            .getStringSet("hidden_contacts", emptySet()) ?: emptySet()
+        hiddenContactIds.addAll(savedHidden)
 
         bindProcessToWifi(context.applicationContext)
         startPeerSync(context.applicationContext)
@@ -164,10 +168,18 @@ object ChatClientManager {
     private var reconnectFailCount = 0
 
     private fun bindProcessToWifi(appCtx: Context) {
-        if (wifiCallbackRegistered) return
-        wifiCallbackRegistered = true
         runCatching {
             val cm = appCtx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+            @Suppress("DEPRECATION")
+            val wifiNet = cm.allNetworks.firstOrNull { net ->
+                val caps = cm.getNetworkCapabilities(net)
+                caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+            }
+            if (wifiNet != null) {
+                cm.bindProcessToNetwork(wifiNet)
+            }
+            if (wifiCallbackRegistered) return
+            wifiCallbackRegistered = true
             val req = NetworkRequest.Builder()
                 .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
                 .build()
@@ -244,27 +256,45 @@ object ChatClientManager {
             return
         }
 
+        val lastMode = prefs.getString("last_mode", "") ?: ""
+        val lastHostIp = prefs.getString("last_host_ip", "") ?: ""
+
         notifyStatus("Mencari perangkat di WiFi...")
         scanJob?.cancel()
         val found = java.util.concurrent.atomic.AtomicBoolean(false)
-        scanJob = UdpDiscovery.scanRooms(appCtx, scope, port) { room ->
-            if (found.compareAndSet(false, true) && !isConnected && !isConnecting) {
-                isConnecting = true
-                prefs.edit()
-                    .putString("last_mode", "client")
-                    .putString("last_host_ip", room.ipAddress)
-                    .apply()
-                scope.launch {
-                    connectToHost(appCtx, room.ipAddress, isHostMode = false, shareAddress = room.ipAddress, force = true)
+        scanJob = scope.launch(Dispatchers.IO) {
+            if (lastMode == "client" && lastHostIp.isNotBlank() && lastHostIp != "127.0.0.1") {
+                val quickOk = runCatching {
+                    val conn = (java.net.URL("http://$lastHostIp:$port/api/ping").openConnection() as java.net.HttpURLConnection).apply {
+                        connectTimeout = 1500
+                        readTimeout = 1500
+                    }
+                    if (conn.responseCode == 200) {
+                        val appTag = JSONObject(conn.inputStream.bufferedReader().readText()).optString("app")
+                        appTag == "RDAMessenger" || appTag == "ChatLAN"
+                    } else false
+                }.getOrDefault(false)
+                if (quickOk && found.compareAndSet(false, true) && !isConnected && !isConnecting) {
+                    connectToHost(appCtx, lastHostIp, isHostMode = false, shareAddress = lastHostIp, force = true)
+                    return@launch
                 }
             }
-        }
 
-        scanJob?.invokeOnCompletion {
-            if (!found.get() && !isConnected && !isConnecting) {
-                scope.launch {
-                    startAsHost(appCtx)
+            val innerScan = UdpDiscovery.scanRooms(appCtx, this, port) { room ->
+                if (found.compareAndSet(false, true) && !isConnected && !isConnecting) {
+                    isConnecting = true
+                    prefs.edit()
+                        .putString("last_mode", "client")
+                        .putString("last_host_ip", room.ipAddress)
+                        .apply()
+                    scope.launch {
+                        connectToHost(appCtx, room.ipAddress, isHostMode = false, shareAddress = room.ipAddress, force = true)
+                    }
                 }
+            }
+            innerScan.join()
+            if (!found.get() && !isConnected && !isConnecting) {
+                startAsHost(appCtx)
             }
         }
     }
@@ -297,6 +327,12 @@ object ChatClientManager {
         val appCtx = context.applicationContext
         if (!isHostMode) {
             runCatching { appCtx.stopService(Intent(appCtx, ChatHostService::class.java)) }
+            if (targetIp != "127.0.0.1") {
+                appCtx.getSharedPreferences("chatlan_prefs", Context.MODE_PRIVATE).edit()
+                    .putString("last_mode", "client")
+                    .putString("last_host_ip", targetIp)
+                    .apply()
+            }
         }
         hostIp = targetIp
         isHost = isHostMode
@@ -470,14 +506,16 @@ object ChatClientManager {
     fun createGroupManually(context: Context, groupName: String, avatarUrl: String = "", pin: String = "") {
         val clean = groupName.trim()
         if (clean.isEmpty()) return
-        if (groupsList.none { it.name.equals(clean, ignoreCase = true) }) {
-            val tempId = "grp_${java.util.UUID.randomUUID().toString().take(8)}"
-            groupsList.add(ChatGroup(tempId, clean, avatarUrl, adminId = userId, hasPin = pin.isNotEmpty(), members = listOf(userId)))
+        val existing = groupsList.firstOrNull { it.name.equals(clean, ignoreCase = true) }
+        val groupId = existing?.id ?: "grp_${java.util.UUID.randomUUID().toString().take(8)}"
+        if (existing == null) {
+            groupsList.add(ChatGroup(groupId, clean, avatarUrl, adminId = userId, hasPin = pin.isNotEmpty(), members = listOf(userId)))
             ChatStorage.saveGroups(context.applicationContext, groupsList)
             listeners.forEach { it.onStateUpdated() }
         }
         val payload = JSONObject().apply {
             put("type", "create_group")
+            put("id", groupId)
             put("name", clean)
             put("avatarUrl", avatarUrl)
             put("pin", pin)
@@ -496,10 +534,10 @@ object ChatClientManager {
 
     fun inviteToGroup(groupId: String, targetUserId: String) {
         val idx = groupsList.indexOfFirst { it.id == groupId }
-        if (idx >= 0) {
-            val g = groupsList[idx]
-            if (!g.members.contains(targetUserId)) {
-                groupsList[idx] = g.copy(members = g.members + targetUserId)
+        val grp = if (idx >= 0) groupsList[idx] else null
+        if (idx >= 0 && grp != null) {
+            if (!grp.members.contains(targetUserId)) {
+                groupsList[idx] = grp.copy(members = grp.members + targetUserId)
                 listeners.forEach { it.onStateUpdated() }
             }
         }
@@ -507,6 +545,11 @@ object ChatClientManager {
             put("type", "invite_to_group")
             put("groupId", groupId)
             put("targetUserId", targetUserId)
+            if (grp != null) {
+                put("groupName", grp.name)
+                put("avatarUrl", grp.avatarUrl)
+                put("hasPin", grp.hasPin)
+            }
         }.toString()
         sendRawJson(payload)
     }
@@ -640,6 +683,11 @@ object ChatClientManager {
     }
 
     fun deleteContact(context: Context, targetUserId: String) {
+        hiddenContactIds.add(targetUserId)
+        context.getSharedPreferences("chatlan_prefs", Context.MODE_PRIVATE).edit()
+            .putStringSet("hidden_contacts", hiddenContactIds.toSet())
+            .apply()
+        onlineUsers.removeAll { it.userId == targetUserId }
         knownUsers.removeAll { it.userId == targetUserId }
         val dmId = getDmRoomId(userId, targetUserId)
         messagesByRoom.remove(dmId)
@@ -653,6 +701,11 @@ object ChatClientManager {
         val cleanName = contactName.trim()
         val cleanId = contactIdOrIp.trim().ifEmpty { "manual_${System.currentTimeMillis()}" }
         if (cleanName.isEmpty()) return
+        if (hiddenContactIds.remove(cleanId)) {
+            context.getSharedPreferences("chatlan_prefs", Context.MODE_PRIVATE).edit()
+                .putStringSet("hidden_contacts", hiddenContactIds.toSet())
+                .apply()
+        }
         val newUser = ChatUser(userId = cleanId, name = cleanName, avatarUrl = "", platform = "manual")
         val idx = knownUsers.indexOfFirst { it.userId == cleanId }
         if (idx >= 0) knownUsers[idx] = newUser else knownUsers.add(newUser)

@@ -202,47 +202,61 @@ object UdpDiscovery {
     private suspend fun scanTcpSubnet(port: Int, onRoomFound: (DiscoveredRoom) -> Unit) = coroutineScope {
         val localIp = getLocalWifiIpAddress()
         if (localIp == "127.0.0.1") return@coroutineScope
-        val prefix = localIp.substringBeforeLast(".", "")
-        if (prefix.isEmpty()) return@coroutineScope
+        val parts = localIp.split(".")
+        if (parts.size != 4) return@coroutineScope
 
-        val semaphore = Semaphore(64)
-        (1..254).map { lastOctet ->
-            async(Dispatchers.IO) {
-                val targetIp = "$prefix.$lastOctet"
-                if (targetIp == localIp) return@async
-                semaphore.withPermit {
-                    var sock: Socket? = null
-                    try {
-                        sock = Socket()
-                        sock.connect(InetSocketAddress(targetIp, port), 450)
-                        sock.close()
-
-                        val conn = (URL("http://$targetIp:$port/api/ping").openConnection() as HttpURLConnection).apply {
-                            connectTimeout = 500
-                            readTimeout = 500
-                        }
-                        if (conn.responseCode == 200) {
-                            val body = conn.inputStream.bufferedReader().readText()
-                            val json = JSONObject(body)
-                            val appTag = json.optString("app")
-                            if (appTag == "RDAMessenger" || appTag == "ChatLAN") {
-                                onRoomFound(
-                                    DiscoveredRoom(
-                                        hostName = json.optString("hostName", "RDA Messenger"),
-                                        ipAddress = targetIp,
-                                        port = port,
-                                        onlineCount = json.optInt("online", 0)
-                                    )
-                                )
-                            }
-                        }
-                    } catch (_: Exception) {
-                    } finally {
-                        runCatching { sock?.close() }
-                    }
+        val prefixes = mutableListOf("${parts[0]}.${parts[1]}.${parts[2]}")
+        if (parts[0] == "10" || parts[0] == "172") {
+            val third = parts[2].toIntOrNull()
+            if (third != null) {
+                for (delta in listOf(-1, 1, -2, 2)) {
+                    val t = third + delta
+                    if (t in 0..255) prefixes.add("${parts[0]}.${parts[1]}.$t")
                 }
             }
-        }.awaitAll()
+        }
+
+        val semaphore = Semaphore(96)
+        for (prefix in prefixes) {
+            if (!isActive) break
+            (1..254).map { lastOctet ->
+                async(Dispatchers.IO) {
+                    val targetIp = "$prefix.$lastOctet"
+                    if (targetIp == localIp) return@async
+                    semaphore.withPermit {
+                        var sock: Socket? = null
+                        try {
+                            sock = Socket()
+                            sock.connect(InetSocketAddress(targetIp, port), 500)
+                            sock.close()
+
+                            val conn = (URL("http://$targetIp:$port/api/ping").openConnection() as HttpURLConnection).apply {
+                                connectTimeout = 800
+                                readTimeout = 800
+                            }
+                            if (conn.responseCode == 200) {
+                                val body = conn.inputStream.bufferedReader().readText()
+                                val json = JSONObject(body)
+                                val appTag = json.optString("app")
+                                if (appTag == "RDAMessenger" || appTag == "ChatLAN") {
+                                    onRoomFound(
+                                        DiscoveredRoom(
+                                            hostName = json.optString("hostName", "RDA Messenger"),
+                                            ipAddress = targetIp,
+                                            port = port,
+                                            onlineCount = json.optInt("online", 0)
+                                        )
+                                    )
+                                }
+                            }
+                        } catch (_: Exception) {
+                        } finally {
+                            runCatching { sock?.close() }
+                        }
+                    }
+                }
+            }.awaitAll()
+        }
     }
 
     fun startPeerBeacon(

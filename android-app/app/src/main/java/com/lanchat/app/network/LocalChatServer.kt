@@ -429,22 +429,26 @@ class LocalChatServer(
                 broadcastAllAccounts()
             }
             "create_group" -> {
+                val gId = json.optString("id", "").ifBlank { "grp_${UUID.randomUUID().toString().take(8)}" }
                 val gName = json.optString("name", "").trim()
                 val gAvatar = json.optString("avatarUrl", "")
                 val gPin = json.optString("pin", "").trim()
                 if (gName.isNotEmpty()) {
-                    val membersArr = JSONArray().put(session.userId)
-                    val newGroup = JSONObject().apply {
-                        put("id", "grp_${UUID.randomUUID().toString().take(8)}")
-                        put("name", gName)
-                        put("avatarUrl", gAvatar)
-                        put("adminId", session.userId)
-                        put("pin", gPin)
-                        put("hasPin", gPin.isNotEmpty())
-                        put("members", membersArr)
+                    val existing = groups.firstOrNull { it.optString("id") == gId || it.optString("name").equals(gName, ignoreCase = true) }
+                    if (existing == null) {
+                        val membersArr = JSONArray().put(session.userId)
+                        val newGroup = JSONObject().apply {
+                            put("id", gId)
+                            put("name", gName)
+                            put("avatarUrl", gAvatar)
+                            put("adminId", session.userId)
+                            put("pin", gPin)
+                            put("hasPin", gPin.isNotEmpty())
+                            put("members", membersArr)
+                        }
+                        groups.add(newGroup)
+                        saveServerGroups()
                     }
-                    groups.add(newGroup)
-                    saveServerGroups()
                     broadcastGroups()
                 }
             }
@@ -475,18 +479,35 @@ class LocalChatServer(
             "invite_to_group" -> {
                 val gId = json.optString("groupId", "")
                 val targetUid = json.optString("targetUserId", "")
-                val target = groups.firstOrNull { it.optString("id") == gId }
-                if (target != null && (target.optString("adminId") == session.userId || isGroupMember(gId, session.userId)) && targetUid.isNotEmpty()) {
+                val gName = json.optString("groupName", "").trim()
+                var target = groups.firstOrNull { it.optString("id") == gId }
+                if (target == null && gName.isNotEmpty()) {
+                    target = groups.firstOrNull { it.optString("name").equals(gName, ignoreCase = true) }
+                }
+                if (target == null && gId.isNotEmpty() && gName.isNotEmpty()) {
+                    target = JSONObject().apply {
+                        put("id", gId)
+                        put("name", gName)
+                        put("avatarUrl", json.optString("avatarUrl", ""))
+                        put("adminId", session.userId)
+                        put("pin", "")
+                        put("hasPin", json.optBoolean("hasPin", false))
+                        put("members", JSONArray().put(session.userId))
+                    }
+                    groups.add(target)
+                }
+                if (target != null && (target.optString("adminId") == session.userId || isGroupMember(target.optString("id"), session.userId)) && targetUid.isNotEmpty()) {
                     addMemberToGroup(target, targetUid)
                     saveServerGroups()
                     broadcastGroups()
+                    val actualId = target.optString("id")
                     val inviteNotice = JSONObject().apply {
                         put("type", "system")
-                        put("roomId", gId)
+                        put("roomId", actualId)
                         put("text", "${session.name} mengundang anggota baru ke grup")
                         put("timestamp", System.currentTimeMillis())
                     }.toString()
-                    sendToRoom(gId, inviteNotice)
+                    sendToRoom(actualId, inviteNotice)
                 }
             }
             "remove_from_group" -> {

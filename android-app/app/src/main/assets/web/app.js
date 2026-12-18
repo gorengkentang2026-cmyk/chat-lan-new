@@ -35,6 +35,10 @@
     try { return JSON.parse(safeGet('chatlan_known_users') || '[]'); }
     catch { return []; }
   })();
+  const hiddenContactIds = (() => {
+    try { return new Set(JSON.parse(safeGet('chatlan_hidden_contacts') || '[]')); }
+    catch { return new Set(); }
+  })();
   const messagesByRoom = (() => {
     try { return JSON.parse(safeGet('chatlan_history') || '{}'); }
     catch { return {}; }
@@ -681,9 +685,9 @@
 
   function renderConversations() {
     const onlineIds = new Set(usersListData.map((u) => u.userId));
-    const otherOnline = usersListData.filter((u) => u.userId !== userId);
+    const otherOnline = usersListData.filter((u) => u.userId !== userId && !hiddenContactIds.has(u.userId));
     const allContacts = [...usersListData, ...knownUsersData].filter((u, idx, arr) =>
-      u.userId && u.userId !== userId && arr.findIndex((x) => x.userId === u.userId) === idx
+      u.userId && u.userId !== userId && !hiddenContactIds.has(u.userId) && arr.findIndex((x) => x.userId === u.userId) === idx
     );
 
     onlineCountBadge.textContent = usersListData.length;
@@ -852,7 +856,10 @@
               : `Yakin ingin menghapus kontak "${it.rawName}" beserta riwayat chatnya?`
           );
           if (ok) {
+            hiddenContactIds.add(it.targetUserId);
+            safeSet('chatlan_hidden_contacts', JSON.stringify([...hiddenContactIds]));
             knownUsersData = knownUsersData.filter((u) => u.userId !== it.targetUserId);
+            usersListData = usersListData.filter((u) => u.userId !== it.targetUserId);
             delete messagesByRoom[it.roomId];
             saveLocalHistory();
             if (activeRoomId === it.roomId) switchRoom('', '', '', '');
