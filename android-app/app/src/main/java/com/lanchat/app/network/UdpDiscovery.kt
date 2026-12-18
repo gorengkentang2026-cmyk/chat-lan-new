@@ -209,14 +209,14 @@ object UdpDiscovery {
         if (parts[0] == "10" || parts[0] == "172") {
             val third = parts[2].toIntOrNull()
             if (third != null) {
-                for (delta in listOf(-1, 1, -2, 2)) {
+                for (delta in listOf(-1, 1, -2, 2, -3, 3, -4, 4)) {
                     val t = third + delta
                     if (t in 0..255) prefixes.add("${parts[0]}.${parts[1]}.$t")
                 }
             }
         }
 
-        val semaphore = Semaphore(96)
+        val semaphore = Semaphore(128)
         for (prefix in prefixes) {
             if (!isActive) break
             (1..254).map { lastOctet ->
@@ -227,12 +227,12 @@ object UdpDiscovery {
                         var sock: Socket? = null
                         try {
                             sock = Socket()
-                            sock.connect(InetSocketAddress(targetIp, port), 500)
+                            sock.connect(InetSocketAddress(targetIp, port), 400)
                             sock.close()
 
                             val conn = (URL("http://$targetIp:$port/api/ping").openConnection() as HttpURLConnection).apply {
-                                connectTimeout = 800
-                                readTimeout = 800
+                                connectTimeout = 700
+                                readTimeout = 700
                             }
                             if (conn.responseCode == 200) {
                                 val body = conn.inputStream.bufferedReader().readText()

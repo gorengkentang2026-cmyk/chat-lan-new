@@ -294,6 +294,25 @@ object ChatClientManager {
             }
             innerScan.join()
             if (!found.get() && !isConnected && !isConnecting) {
+                // Cek juga IP peer yang sudah terdengar lewat UDP beacon sebelum memutuskan jadi Host
+                for (peerIp in peerIpByUserId.values.distinct()) {
+                    val ok = runCatching {
+                        val conn = (java.net.URL("http://$peerIp:$port/api/ping").openConnection() as java.net.HttpURLConnection).apply {
+                            connectTimeout = 1000
+                            readTimeout = 1000
+                        }
+                        if (conn.responseCode == 200) {
+                            val appTag = JSONObject(conn.inputStream.bufferedReader().readText()).optString("app")
+                            appTag == "RDAMessenger" || appTag == "ChatLAN"
+                        } else false
+                    }.getOrDefault(false)
+                    if (ok && found.compareAndSet(false, true) && !isConnected && !isConnecting) {
+                        connectToHost(appCtx, peerIp, isHostMode = false, shareAddress = peerIp, force = true)
+                        return@launch
+                    }
+                }
+            }
+            if (!found.get() && !isConnected && !isConnecting) {
                 startAsHost(appCtx)
             }
         }
