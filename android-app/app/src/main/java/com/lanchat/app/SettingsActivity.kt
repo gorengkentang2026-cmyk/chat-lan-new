@@ -266,13 +266,23 @@ class SettingsActivity : AppCompatActivity() {
         val isLocked = prefs.getBoolean("is_ip_locked", false)
         val lockedIp = prefs.getString("locked_ip", localIp) ?: localIp
         binding.etIpAddress.setText(if (isLocked) lockedIp else localIp)
-        binding.tvWifiModeInfo.text = "IP: $localIp • Mode: ${if (ChatClientManager.isHost) "Host WiFi" else "Client"}"
+        val modeLabel = when {
+            ChatClientManager.isHost -> "Host WiFi"
+            ChatClientManager.isConnected -> "Client"
+            else -> "Mencari Host..."
+        }
+        binding.tvWifiModeInfo.text = "IP: $localIp • Mode: $modeLabel"
         binding.btnToggleLockIp.text = if (isLocked) "🔒 Locked" else "🔓 Auto IP"
 
         binding.btnRefreshWifi.setOnClickListener {
             val fresh = UdpDiscovery.getLocalWifiIpAddress()
             binding.etIpAddress.setText(fresh)
-            binding.tvWifiModeInfo.text = "IP: $fresh • Mode: ${if (ChatClientManager.isHost) "Host WiFi" else "Client"}"
+            val modeLbl = when {
+                ChatClientManager.isHost -> "Host WiFi"
+                ChatClientManager.isConnected -> "Client"
+                else -> "Mencari Host..."
+            }
+            binding.tvWifiModeInfo.text = "IP: $fresh • Mode: $modeLbl"
             if (ChatClientManager.isHost) {
                 ChatClientManager.shareIp = fresh
                 binding.tvBrowserUrl.text = ChatClientManager.shareWebUrl

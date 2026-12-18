@@ -227,12 +227,12 @@ object UdpDiscovery {
                         var sock: Socket? = null
                         try {
                             sock = Socket()
-                            sock.connect(InetSocketAddress(targetIp, port), 400)
+                            sock.connect(InetSocketAddress(targetIp, port), 300)
                             sock.close()
 
                             val conn = (URL("http://$targetIp:$port/api/ping").openConnection() as HttpURLConnection).apply {
-                                connectTimeout = 700
-                                readTimeout = 700
+                                connectTimeout = 600
+                                readTimeout = 600
                             }
                             if (conn.responseCode == 200) {
                                 val body = conn.inputStream.bufferedReader().readText()
