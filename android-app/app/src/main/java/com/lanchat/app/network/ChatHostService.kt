@@ -54,9 +54,10 @@ class ChatHostService : Service() {
 
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(com.lanchat.app.R.mipmap.ic_launcher)
-            .setContentTitle("RDA Messenger Aktif")
-            .setContentText("Server WiFi aktif • ${UdpDiscovery.getLocalWifiIpAddress()}:$port")
+            .setContentTitle("⚠️ RDA Messenger Host Aktif")
+            .setContentText("Jangan hapus notif ini agar koneksi WiFi tetap lancar • ${UdpDiscovery.getLocalWifiIpAddress()}:$port")
             .setOngoing(true)
+            .setAutoCancel(false)
             .setContentIntent(pi)
             .build()
 
