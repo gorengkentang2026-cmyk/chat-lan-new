@@ -49,13 +49,14 @@
             android:orientation="vertical"
             android:padding="16dp">
 
-            <!-- Card 1: Deskripsi Akun & Alamat Browser -->
+            <!-- Card 1: Deskripsi Akun & Alamat Browser (Clean Minimalist) -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:background="@drawable/bg_glass_card"
+                android:background="@android:color/transparent"
                 android:orientation="vertical"
-                android:padding="18dp">
+                android:paddingHorizontal="4dp"
+                android:paddingVertical="8dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -124,15 +125,21 @@
                         android:textStyle="bold" />
                 </LinearLayout>
 
+                <!-- Divider -->
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginTop="16dp"
+                    android:background="#228899BB" />
+
                 <!-- Alamat Web Browser (di Deskripsi Akun) -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp"
-                    android:background="@drawable/bg_input_field"
+                    android:background="@android:color/transparent"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:padding="12dp">
+                    android:paddingVertical="12dp">
 
                     <LinearLayout
                         android:layout_width="0dp"
@@ -173,15 +180,20 @@
                         android:textStyle="bold" />
                 </LinearLayout>
 
+                <!-- Divider -->
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="#228899BB" />
+
                 <!-- Kode Akun Saya (untuk ditambahkan sebagai Kontak oleh teman) -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:background="@drawable/bg_input_field"
+                    android:background="@android:color/transparent"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:padding="12dp">
+                    android:paddingVertical="12dp">
 
                     <LinearLayout
                         android:layout_width="0dp"
@@ -213,7 +225,7 @@
                         android:id="@+id/btnCopyAccountCode"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:background="@drawable/bg_glass_card"
+                        android:background="@drawable/bg_input_field"
                         android:paddingHorizontal="12dp"
                         android:paddingVertical="6dp"
                         android:text="Salin Kode"
@@ -223,14 +235,19 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- Card 2: Tampilan, Bahasa & Font (Bisa Buka Tutup) -->
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:background="#228899BB" />
+
+            <!-- Section 2: Tampilan, Bahasa & Font (Clean Borderless) -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:background="@drawable/bg_glass_card"
+                android:background="@android:color/transparent"
                 android:orientation="vertical"
-                android:padding="16dp">
+                android:paddingHorizontal="4dp"
+                android:paddingVertical="14dp">
 
                 <LinearLayout
                     android:id="@+id/btnToggleAppearanceSection"
@@ -548,14 +565,19 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- Card 3: Jaringan WiFi & IP (Bisa Buka Tutup) -->
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:background="#228899BB" />
+
+            <!-- Section 3: Jaringan WiFi & IP (Clean Borderless) -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
-                android:background="@drawable/bg_glass_card"
+                android:background="@android:color/transparent"
                 android:orientation="vertical"
-                android:padding="18dp">
+                android:paddingHorizontal="4dp"
+                android:paddingVertical="14dp">
 
                 <LinearLayout
                     android:id="@+id/btnToggleNetworkSection"
@@ -627,7 +649,7 @@
                             android:background="@drawable/bg_input_field"
                             android:text="🔄 Refresh IP"
                             android:textAllCaps="false"
-                            android:textColor="@color/text_primary"
+                            android:textColor="#FFFFFF"
                             android:textSize="12.5sp" />
 
                         <Button
@@ -639,7 +661,7 @@
                             android:background="@drawable/bg_input_field"
                             android:text="🔓 Auto IP"
                             android:textAllCaps="false"
-                            android:textColor="@color/text_primary"
+                            android:textColor="#FFFFFF"
                             android:textSize="12.5sp" />
                     </LinearLayout>
 
@@ -670,21 +692,26 @@
                             android:background="@drawable/bg_input_field"
                             android:text="Gabung IP Ini"
                             android:textAllCaps="false"
-                            android:textColor="@color/accent_cyan"
+                            android:textColor="#FFFFFF"
                             android:textSize="12.5sp"
                             android:textStyle="bold" />
                     </LinearLayout>
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- Card 4: Panduan Lengkap Penggunaan (Bisa Buka Tutup) -->
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:background="#228899BB" />
+
+            <!-- Section 4: Panduan Lengkap Penggunaan (Clean Borderless) -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:background="@drawable/bg_glass_card"
+                android:background="@android:color/transparent"
                 android:orientation="vertical"
-                android:padding="16dp">
+                android:paddingHorizontal="4dp"
+                android:paddingVertical="14dp">
 
                 <LinearLayout
                     android:id="@+id/btnToggleGuideSection"
@@ -724,15 +751,20 @@
                     android:visibility="gone" />
             </LinearLayout>
 
-            <!-- Card 5: Keamanan Sistem (PIN Aplikasi) -->
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:background="#228899BB" />
+
+            <!-- Section 5: Keamanan Sistem (PIN Aplikasi - Clean Borderless) -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:background="@drawable/bg_glass_card"
+                android:background="@android:color/transparent"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:padding="16dp">
+                android:paddingHorizontal="4dp"
+                android:paddingVertical="14dp">
 
                 <TextView
                     android:id="@+id/tvSecurityLabel"
