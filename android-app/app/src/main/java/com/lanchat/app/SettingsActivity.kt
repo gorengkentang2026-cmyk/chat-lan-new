@@ -27,6 +27,9 @@ class SettingsActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivitySettingsBinding
     private val prefs by lazy { getSharedPreferences("chatlan_prefs", MODE_PRIVATE) }
+    private val statusHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var dotStep = 0
+    private var statusTicker: Runnable? = null
 
     private val pickRingtoneLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
         if (res.resultCode == RESULT_OK) {
@@ -264,19 +267,13 @@ class SettingsActivity : AppCompatActivity() {
 
         val localIp = UdpDiscovery.getLocalWifiIpAddress()
         val isLocked = prefs.getBoolean("is_ip_locked", false)
-        val lockedIp = prefs.getString("locked_ip", localIp) ?: localIp
-        binding.etIpAddress.setText(if (isLocked) lockedIp else localIp)
-        val modeLabel = when {
-            ChatClientManager.isHost -> "Host WiFi"
-            ChatClientManager.isConnected -> "Client"
-            else -> "Mencari Host..."
-        }
-        binding.tvWifiModeInfo.text = "IP: $localIp • Mode: $modeLabel"
+        val lockedIp = prefs.getString("locked_ip", "") ?: ""
+        binding.etIpAddress.setText(if (isLocked && lockedIp.isNotBlank()) lockedIp else "")
         binding.btnToggleLockIp.text = if (isLocked) "🔒 Locked" else "🔓 Auto IP"
+        startStatusTicker()
 
         binding.btnRefreshWifi.setOnClickListener {
             val fresh = UdpDiscovery.getLocalWifiIpAddress()
-            binding.etIpAddress.setText(fresh)
             val modeLbl = when {
                 ChatClientManager.isHost -> "Host WiFi"
                 ChatClientManager.isConnected -> "Client"
@@ -323,6 +320,34 @@ class SettingsActivity : AppCompatActivity() {
         binding.tvAppVersion.text = "RDA Messenger v$ver"
 
         applyLocalization()
+    }
+
+    private fun startStatusTicker() {
+        statusTicker?.let { statusHandler.removeCallbacks(it) }
+        val r = object : Runnable {
+            override fun run() {
+                if (isFinishing || isDestroyed) return
+                val ipNow = UdpDiscovery.getLocalWifiIpAddress()
+                val modeText = when {
+                    ChatClientManager.isHost -> "Host WiFi"
+                    ChatClientManager.isConnected -> "Client"
+                    else -> {
+                        dotStep = (dotStep + 1) % 3
+                        val dots = ".".repeat(dotStep + 1)
+                        "Mencari Host$dots"
+                    }
+                }
+                binding.tvWifiModeInfo.text = "IP: $ipNow • Mode: $modeText"
+                statusHandler.postDelayed(this, 450L)
+            }
+        }
+        statusTicker = r
+        statusHandler.post(r)
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        statusTicker?.let { statusHandler.removeCallbacks(it) }
     }
 
     private fun showRenameDialog() {

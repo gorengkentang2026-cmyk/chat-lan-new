@@ -628,7 +628,7 @@
                         android:layout_height="46dp"
                         android:layout_marginTop="10dp"
                         android:background="@drawable/bg_input_field"
-                        android:hint="IP WiFi / Host"
+                        android:hint="Masukkan IP Host WiFi"
                         android:inputType="text"
                         android:paddingHorizontal="14dp"
                         android:textColor="@color/text_primary"
