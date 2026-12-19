@@ -93,8 +93,8 @@ class LocalChatServer(
     }
 
     var hostName: String = "RDA Messenger"
-    val hostStartedAt: Long = System.currentTimeMillis()
         private set
+    val hostStartedAt: Long = System.currentTimeMillis()
 
     data class ClientSession(
         val socket: Socket,
