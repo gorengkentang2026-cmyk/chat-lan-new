@@ -227,12 +227,12 @@ object UdpDiscovery {
                         var sock: Socket? = null
                         try {
                             sock = Socket()
-                            sock.connect(InetSocketAddress(targetIp, port), 300)
+                            sock.connect(InetSocketAddress(targetIp, port), 550)
                             sock.close()
 
                             val conn = (URL("http://$targetIp:$port/api/ping").openConnection() as HttpURLConnection).apply {
-                                connectTimeout = 600
-                                readTimeout = 600
+                                connectTimeout = 800
+                                readTimeout = 800
                             }
                             if (conn.responseCode == 200) {
                                 val body = conn.inputStream.bufferedReader().readText()
@@ -244,7 +244,8 @@ object UdpDiscovery {
                                             hostName = json.optString("hostName", "RDA Messenger"),
                                             ipAddress = targetIp,
                                             port = port,
-                                            onlineCount = json.optInt("online", 0)
+                                            onlineCount = json.optInt("online", 0),
+                                            hostStartedAt = json.optLong("hostStartedAt", Long.MAX_VALUE)
                                         )
                                     )
                                 }

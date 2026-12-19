@@ -93,6 +93,7 @@ class LocalChatServer(
     }
 
     var hostName: String = "RDA Messenger"
+    val hostStartedAt: Long = System.currentTimeMillis()
         private set
 
     data class ClientSession(
@@ -258,6 +259,7 @@ class LocalChatServer(
                         put("online", wsClients.count { it.userId.isNotEmpty() })
                         put("versionCode", vCode)
                         put("versionName", vName)
+                        put("hostStartedAt", hostStartedAt)
                     }.toString()
                     writeHttpResponse(output, 200, "application/json", resp.toByteArray(Charsets.UTF_8))
                 }

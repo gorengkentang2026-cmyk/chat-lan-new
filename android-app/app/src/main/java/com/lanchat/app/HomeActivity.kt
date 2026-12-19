@@ -440,7 +440,9 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
         val list = mutableListOf<ConversationItem>()
 
         if (currentTab == "chats") {
-            ChatClientManager.groupsList.forEach { g ->
+            ChatClientManager.groupsList
+                .filter { it.adminId == ChatClientManager.userId || it.members.contains(ChatClientManager.userId) }
+                .forEach { g ->
                 val msgs = ChatClientManager.messagesByRoom[g.id].orEmpty()
                 val last = msgs.lastOrNull()
                 val lockMark = if (g.hasPin) "🔒 " else ""

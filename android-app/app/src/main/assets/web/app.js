@@ -698,7 +698,9 @@
 
     const items = [];
     if (currentTab === 'chats') {
-      groupsListData.forEach((g) => {
+      groupsListData
+        .filter((g) => g.adminId === userId || (g.members || []).includes(userId))
+        .forEach((g) => {
         const msgs = messagesByRoom[g.id] || [];
         const last = msgs[msgs.length - 1];
         const lockMark = g.hasPin ? '🔒 ' : '';

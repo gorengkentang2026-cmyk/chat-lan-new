@@ -165,6 +165,7 @@ object ChatClientManager {
     }
 
     private var wifiCallbackRegistered = false
+    @Volatile private var wifiWasLost = false
     private var reconnectFailCount = 0
 
     private fun bindProcessToWifi(appCtx: Context) {
@@ -186,8 +187,36 @@ object ChatClientManager {
             cm.registerNetworkCallback(req, object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) {
                     runCatching { cm.bindProcessToNetwork(network) }
+                    if (wifiWasLost) {
+                        wifiWasLost = false
+                        scope.launch {
+                            delay(1500)
+                            val myIp = UdpDiscovery.getLocalWifiIpAddress()
+                            if (isHost && onlineUsers.size <= 1) {
+                                var switched = false
+                                val job = UdpDiscovery.scanRooms(appCtx, scope, port) { room ->
+                                    if (!switched && room.ipAddress != myIp && room.ipAddress != "127.0.0.1") {
+                                        switched = true
+                                        scope.launch {
+                                            connectToHost(appCtx, room.ipAddress, isHostMode = false, shareAddress = room.ipAddress, force = true)
+                                        }
+                                    }
+                                }
+                                job.join()
+                                if (!switched && isHost) {
+                                    shareIp = myIp
+                                    notifyStatus("● Host WiFi ($shareIp)")
+                                }
+                            } else if (!isConnected && !isConnecting) {
+                                val prefs = appCtx.getSharedPreferences("chatlan_prefs", Context.MODE_PRIVATE)
+                                val locked = if (prefs.getBoolean("is_ip_locked", false)) prefs.getString("locked_ip", null) else null
+                                autoConnectOrHost(appCtx, locked)
+                            }
+                        }
+                    }
                 }
                 override fun onLost(network: Network) {
+                    wifiWasLost = true
                     runCatching { cm.bindProcessToNetwork(null) }
                 }
             })
@@ -389,17 +418,19 @@ object ChatClientManager {
                     wsClient?.send(scope, joinJson)
                     if (isHost) {
                         scope.launch {
-                            delay(4000)
+                            delay(3500)
                             var checks = 0
-                            while (isHost && isConnected && checks < 5) {
+                            while (isHost && isConnected && (onlineUsers.size <= 1 || checks < 6)) {
                                 checks++
                                 val myLocalIp = UdpDiscovery.getLocalWifiIpAddress()
+                                val myStartedAt = ServerHolder.localServer?.hostStartedAt ?: System.currentTimeMillis()
                                 var switched = false
                                 val job = UdpDiscovery.scanRooms(appCtx, scope, port) { room ->
                                     if (!switched && room.ipAddress != myLocalIp && room.ipAddress != "127.0.0.1") {
                                         val myCount = onlineUsers.size
                                         val shouldStepDown = room.onlineCount > myCount ||
-                                            (room.onlineCount == myCount && room.ipAddress < myLocalIp)
+                                            (room.onlineCount == myCount && room.hostStartedAt < myStartedAt) ||
+                                            (room.onlineCount == myCount && room.hostStartedAt == myStartedAt && room.ipAddress < myLocalIp)
                                         if (shouldStepDown) {
                                             switched = true
                                             scope.launch {
@@ -410,7 +441,7 @@ object ChatClientManager {
                                 }
                                 job.join()
                                 if (switched || !isHost) break
-                                delay(10000)
+                                delay(12000)
                             }
                         }
                     }

@@ -40,5 +40,6 @@ data class DiscoveredRoom(
     val hostName: String,
     val ipAddress: String,
     val port: Int,
-    val onlineCount: Int
+    val onlineCount: Int,
+    val hostStartedAt: Long = Long.MAX_VALUE
 )

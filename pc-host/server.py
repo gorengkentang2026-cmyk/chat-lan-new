@@ -23,6 +23,8 @@ WEB_DIR = os.path.join(BASE_DIR, "web-client")
 UPLOAD_DIR = os.path.join(BASE_DIR, "pc-host", "uploads")
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
+HOST_STARTED_AT = int(time.time() * 1000)
+
 clients_lock = threading.Lock()
 clients = []  # list of dicts: {conn, userId, deviceId, name, avatarUrl, platform}
 history = []
@@ -542,6 +544,7 @@ def handle_client(conn):
                 "app": "RDAMessenger",
                 "hostName": "RDA Messenger PC",
                 "online": len(build_users_list()),
+                "hostStartedAt": HOST_STARTED_AT,
             }
             send_http(conn, 200, "application/json", json.dumps(ping_obj).encode("utf-8"))
         elif method == "GET" and path.startswith("/uploads/"):
