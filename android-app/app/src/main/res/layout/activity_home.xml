@@ -171,4 +171,15 @@
         android:textColor="#FFFFFF"
         android:textStyle="bold" />
 
+    <!-- Privacy Blackout Overlay when App PIN Locked -->
+    <View
+        android:id="@+id/pinLockPrivacyOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#FF05070E"
+        android:clickable="true"
+        android:elevation="24dp"
+        android:focusable="true"
+        android:visibility="gone" />
+
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

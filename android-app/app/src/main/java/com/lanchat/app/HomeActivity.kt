@@ -165,7 +165,11 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
 
     private fun checkAppSecurityPin() {
         val savedPin = prefs.getString("app_security_pin", "") ?: ""
-        if (savedPin.isEmpty() || ChatClientManager.isAppUnlocked) return
+        if (savedPin.isEmpty() || ChatClientManager.isAppUnlocked) {
+            binding.pinLockPrivacyOverlay.visibility = View.GONE
+            return
+        }
+        binding.pinLockPrivacyOverlay.visibility = View.VISIBLE
         if (pinLockDialog?.isShowing == true) return
         val input = EditText(this).apply {
             hint = "Masukkan PIN Keamanan"
@@ -180,6 +184,7 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
                 pinLockDialog = null
                 if (input.text.toString().trim() == savedPin) {
                     ChatClientManager.isAppUnlocked = true
+                    binding.pinLockPrivacyOverlay.visibility = View.GONE
                 } else {
                     Toast.makeText(this, "PIN salah!", Toast.LENGTH_SHORT).show()
                     checkAppSecurityPin()
