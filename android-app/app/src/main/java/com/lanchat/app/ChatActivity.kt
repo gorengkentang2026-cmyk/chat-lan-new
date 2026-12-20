@@ -61,6 +61,8 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
 
     private var pendingPhotoUrl: String = ""
     private var pendingVideoUrl: String = ""
+    private var pendingFileUrl: String = ""
+    private var pendingFileName: String = ""
     private var replyToMessage: ChatMessage? = null
     private var cameraPhotoUri: Uri? = null
 
@@ -97,6 +99,8 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
         val uri = cameraPhotoUri
         if (ok && uri != null) {
             pendingVideoUrl = ""
+            pendingFileUrl = ""
+            pendingFileName = ""
             binding.pendingPhotoBar.visibility = View.VISIBLE
             binding.ivPendingPhoto.setImageURI(uri)
             binding.tvPendingMediaLabel.text = "Mengunggah foto kamera..."
@@ -124,6 +128,8 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
     private val pickChatPhotoLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri != null) {
             pendingVideoUrl = ""
+            pendingFileUrl = ""
+            pendingFileName = ""
             binding.pendingPhotoBar.visibility = View.VISIBLE
             binding.ivPendingPhoto.setImageURI(uri)
             binding.tvPendingMediaLabel.text = "Mengunggah foto..."
@@ -143,6 +149,8 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
     private val pickChatVideoLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri != null) {
             pendingPhotoUrl = ""
+            pendingFileUrl = ""
+            pendingFileName = ""
             binding.pendingPhotoBar.visibility = View.VISIBLE
             binding.ivPendingPhoto.setImageResource(android.R.drawable.ic_media_play)
             binding.tvPendingMediaLabel.text = "Mengunggah video..."
@@ -153,6 +161,28 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
                     binding.tvPendingMediaLabel.text = "Video siap dikirim"
                 } else {
                     Toast.makeText(this@ChatActivity, "Gagal upload video", Toast.LENGTH_SHORT).show()
+                    binding.pendingPhotoBar.visibility = View.GONE
+                }
+            }
+        }
+    }
+
+    private val pickDocumentLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            pendingPhotoUrl = ""
+            pendingVideoUrl = ""
+            val fname = ImageUploader.getFileName(this, uri)
+            binding.pendingPhotoBar.visibility = View.VISIBLE
+            binding.ivPendingPhoto.setImageResource(android.R.drawable.ic_menu_save)
+            binding.tvPendingMediaLabel.text = "Mengunggah $fname..."
+            lifecycleScope.launch {
+                val url = ImageUploader.uploadDocumentUri(this@ChatActivity, ChatClientManager.serverBaseUrl, uri, fname)
+                if (url != null) {
+                    pendingFileUrl = url
+                    pendingFileName = fname
+                    binding.tvPendingMediaLabel.text = "📄 $fname siap dikirim"
+                } else {
+                    Toast.makeText(this@ChatActivity, "Gagal upload dokumen (maks 50MB)", Toast.LENGTH_SHORT).show()
                     binding.pendingPhotoBar.visibility = View.GONE
                 }
             }
@@ -211,6 +241,7 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
             scope = lifecycleScope,
             onPhotoClick = { imageUrl -> showFullscreenPhoto(imageUrl) },
             onVideoClick = { videoUrl -> showFullscreenVideo(videoUrl) },
+            onFileClick = { fileUrl, fileName -> downloadDocument(fileUrl, fileName) },
             onMessageLongClick = { msg -> showMessageActionsDialog(msg) }
         )
         binding.rvMessages.layoutManager = LinearLayoutManager(this).apply {
@@ -272,6 +303,8 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
         binding.btnRemovePhoto.setOnClickListener {
             pendingPhotoUrl = ""
             pendingVideoUrl = ""
+            pendingFileUrl = ""
+            pendingFileName = ""
             binding.pendingPhotoBar.visibility = View.GONE
         }
         binding.btnCancelReply.setOnClickListener {
@@ -364,7 +397,8 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
         val opts = arrayOf(
             if (en) "📸 Take Photo (Camera)" else "📸 Ambil Foto (Kamera)",
             if (en) "🖼️ Choose Photo (Gallery)" else "🖼️ Pilih Foto (Galeri)",
-            if (en) "🎥 Send Video" else "🎥 Kirim Video"
+            if (en) "🎥 Send Video" else "🎥 Kirim Video",
+            if (en) "📄 Send Document / File" else "📄 Kirim Dokumen / File"
         )
         AlertDialog.Builder(this)
             .setTitle(if (en) "Attach" else "Kirim Lampiran")
@@ -373,6 +407,7 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
                     0 -> launchCameraCapture()
                     1 -> pickChatPhotoLauncher.launch("image/*")
                     2 -> pickChatVideoLauncher.launch("video/*")
+                    3 -> pickDocumentLauncher.launch(arrayOf("*/*"))
                 }
             }
             .show()
@@ -684,13 +719,14 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
 
     private fun sendMessage(sticker: String = "") {
         val text = if (sticker.isEmpty()) binding.etMessage.text.toString().trim() else ""
-        if (text.isEmpty() && pendingPhotoUrl.isEmpty() && pendingVideoUrl.isEmpty() && sticker.isEmpty()) return
+        if (text.isEmpty() && pendingPhotoUrl.isEmpty() && pendingVideoUrl.isEmpty() && pendingFileUrl.isEmpty() && sticker.isEmpty()) return
 
         val rep = replyToMessage
         val repSnippet = when {
             rep == null -> ""
             rep.sticker.isNotBlank() -> "Stiker ${rep.sticker}"
             rep.videoUrl.isNotBlank() -> "🎥 Video"
+            rep.fileUrl.isNotBlank() -> "📄 ${rep.fileName.ifBlank { "Dokumen" }}"
             rep.imageUrl.isNotBlank() -> "📷 Foto"
             else -> rep.text
         }
@@ -705,6 +741,8 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
             text = text,
             imageUrl = pendingPhotoUrl,
             videoUrl = pendingVideoUrl,
+            fileUrl = pendingFileUrl,
+            fileName = pendingFileName,
             sticker = sticker,
             replyToId = rep?.id ?: "",
             replyToName = rep?.name ?: "",
@@ -719,24 +757,73 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
             binding.mentionPopupContainer.visibility = View.GONE
             pendingPhotoUrl = ""
             pendingVideoUrl = ""
+            pendingFileUrl = ""
+            pendingFileName = ""
             binding.pendingPhotoBar.visibility = View.GONE
         }
         replyToMessage = null
         binding.replyBar.visibility = View.GONE
     }
 
+    private fun downloadDocument(fileUrl: String, fileName: String) {
+        Toast.makeText(this, "Mengunduh $fileName...", Toast.LENGTH_SHORT).show()
+        lifecycleScope.launch {
+            val ok = ImageUploader.saveDocumentToDownloads(this@ChatActivity, ChatClientManager.serverBaseUrl, fileUrl, fileName)
+            Toast.makeText(
+                this@ChatActivity,
+                if (ok) "✅ $fileName tersimpan di Downloads/RDA Messenger" else "Gagal mengunduh dokumen",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
     private fun showFullscreenPhoto(imageUrl: String) {
         val dialog = Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
-        val iv = ImageView(this).apply {
+        val root = android.widget.FrameLayout(this).apply {
             layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            setBackgroundColor(0xFF000000.toInt())
+        }
+        val iv = ImageView(this).apply {
+            layoutParams = android.widget.FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
             scaleType = ImageView.ScaleType.FIT_CENTER
             setOnClickListener { dialog.dismiss() }
         }
+        val btnDownload = android.widget.TextView(this).apply {
+            text = "⬇️ Download Foto"
+            setTextColor(0xFFFFFFFF.toInt())
+            textSize = 14f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setBackgroundResource(R.drawable.bg_gradient_btn)
+            setPadding(44, 22, 44, 22)
+            layoutParams = android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL
+            ).apply {
+                bottomMargin = 64
+            }
+            setOnClickListener {
+                Toast.makeText(this@ChatActivity, "Menyimpan foto...", Toast.LENGTH_SHORT).show()
+                lifecycleScope.launch {
+                    val ok = ImageUploader.savePhotoToGallery(this@ChatActivity, ChatClientManager.serverBaseUrl, imageUrl)
+                    Toast.makeText(
+                        this@ChatActivity,
+                        if (ok) "✅ Foto tersimpan di Galeri" else "Gagal menyimpan foto",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        }
         ImageUploader.loadInto(lifecycleScope, ChatClientManager.serverBaseUrl, imageUrl, iv)
-        dialog.setContentView(iv)
+        root.addView(iv)
+        root.addView(btnDownload)
+        dialog.setContentView(root)
         dialog.show()
     }
 
@@ -744,10 +831,18 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
         runCatching {
             val fullUrl = if (videoUrl.startsWith("http")) videoUrl else "${ChatClientManager.serverBaseUrl}$videoUrl"
             val dialog = Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
-            val vv = VideoView(this).apply {
+            val root = android.widget.FrameLayout(this).apply {
+                setBackgroundColor(0xFF000000.toInt())
                 layoutParams = ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            }
+            val vv = VideoView(this).apply {
+                layoutParams = android.widget.FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.Gravity.CENTER
                 )
                 setVideoURI(Uri.parse(fullUrl))
                 val mc = MediaController(this@ChatActivity)
@@ -759,7 +854,35 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
                     true
                 }
             }
-            dialog.setContentView(vv)
+            val btnDownload = android.widget.Button(this).apply {
+                text = "⬇ Simpan Video"
+                setTextColor(0xFFFFFFFF.toInt())
+                textSize = 14f
+                setBackgroundResource(R.drawable.bg_gradient_btn)
+                setPadding(40, 18, 40, 18)
+                layoutParams = android.widget.FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    android.view.Gravity.TOP or android.view.Gravity.END
+                ).apply {
+                    topMargin = 48
+                    rightMargin = 32
+                }
+                setOnClickListener {
+                    Toast.makeText(this@ChatActivity, "Menyimpan video...", Toast.LENGTH_SHORT).show()
+                    lifecycleScope.launch {
+                        val ok = ImageUploader.saveVideoToGallery(this@ChatActivity, ChatClientManager.serverBaseUrl, videoUrl)
+                        Toast.makeText(
+                            this@ChatActivity,
+                            if (ok) "✅ Video tersimpan di Galeri" else "Gagal menyimpan video",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+            }
+            root.addView(vv)
+            root.addView(btnDownload)
+            dialog.setContentView(root)
             dialog.show()
         }
     }

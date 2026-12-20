@@ -16,6 +16,8 @@
 
   let pendingImageUrl = '';
   let pendingVideoUrl = '';
+  let pendingFileUrl = '';
+  let pendingFileName = '';
   let replyTarget = null;
   let ws = null;
   let typingTimer = null;
@@ -100,8 +102,10 @@
   const attachMenuPopup = document.getElementById('attachMenuPopup');
   const menuTakePhotoBtn = document.getElementById('menuTakePhotoBtn');
   const menuPickMediaBtn = document.getElementById('menuPickMediaBtn');
+  const menuPickDocBtn = document.getElementById('menuPickDocBtn');
   const cameraCaptureInput = document.getElementById('cameraCaptureInput');
   const chatImageInput = document.getElementById('chatImageInput');
+  const chatDocInput = document.getElementById('chatDocInput');
   const mentionPopup = document.getElementById('mentionPopup');
   const webCallBtn = document.getElementById('webCallBtn');
   const deleteWebAvatarBtn = document.getElementById('deleteWebAvatarBtn');
@@ -120,6 +124,7 @@
   const lightboxModal = document.getElementById('lightboxModal');
   const lightboxImg = document.getElementById('lightboxImg');
   const closeLightboxBtn = document.getElementById('closeLightboxBtn');
+  const downloadLightboxImgBtn = document.getElementById('downloadLightboxImgBtn');
 
   const openWebSettingsBtn = document.getElementById('openWebSettingsBtn');
   const webSettingsModal = document.getElementById('webSettingsModal');
@@ -285,6 +290,35 @@
     attachMenuPopup.classList.add('hidden');
     chatImageInput.click();
   });
+  if (menuPickDocBtn && chatDocInput) {
+    menuPickDocBtn.addEventListener('click', () => {
+      attachMenuPopup.classList.add('hidden');
+      chatDocInput.click();
+    });
+    chatDocInput.addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      try {
+        pendingImageUrl = '';
+        pendingVideoUrl = '';
+        pendingFileUrl = '';
+        pendingFileName = '';
+        pendingImageThumb.classList.add('hidden');
+        pendingVideoThumb.classList.add('hidden');
+        imagePreviewBar.classList.remove('hidden');
+        pendingMediaCaption.textContent = `Mengunggah ${file.name}...`;
+        pendingFileUrl = await uploadVideoFile(file);
+        pendingFileName = file.name;
+        pendingMediaCaption.textContent = `📄 ${file.name} siap dikirim`;
+      } catch {
+        alert('Gagal mengunggah dokumen.');
+        imagePreviewBar.classList.add('hidden');
+        pendingFileUrl = '';
+        pendingFileName = '';
+      }
+      chatDocInput.value = '';
+    });
+  }
 
   if (webCallBtn) {
     webCallBtn.addEventListener('click', () => {
@@ -445,6 +479,7 @@
     const prefix = msg.userId === userId ? 'Anda: ' : (msg.name ? `${msg.name}: ` : '');
     if (msg.sticker) return `${prefix}Stiker ${msg.sticker}`;
     if (msg.videoUrl) return `${prefix}🎥 Video`;
+    if (msg.fileUrl) return `${prefix}📄 ${msg.fileName || 'Dokumen'}`;
     if (msg.imageUrl) return `${prefix}📷 Foto`;
     return `${prefix}${msg.text}`;
   }
@@ -562,6 +597,10 @@
       img.loading = 'lazy';
       img.addEventListener('click', () => {
         lightboxImg.src = msg.imageUrl;
+        if (downloadLightboxImgBtn) {
+          downloadLightboxImgBtn.href = msg.imageUrl;
+          downloadLightboxImgBtn.download = `RDA_${Date.now()}.jpg`;
+        }
         lightboxModal.classList.remove('hidden');
       });
       bubble.appendChild(img);
@@ -574,6 +613,23 @@
       vid.controls = true;
       vid.playsInline = true;
       bubble.appendChild(vid);
+      const dlVid = document.createElement('a');
+      dlVid.href = msg.videoUrl;
+      dlVid.download = `RDA_Video_${msg.timestamp || Date.now()}.mp4`;
+      dlVid.textContent = '⬇️ Download Video';
+      dlVid.className = 'chip-toggle-btn';
+      dlVid.style.cssText = 'display:inline-block;margin-top:6px;text-decoration:none;font-size:11px;padding:4px 10px;';
+      bubble.appendChild(dlVid);
+    }
+
+    if (msg.fileUrl) {
+      const docLink = document.createElement('a');
+      docLink.href = msg.fileUrl;
+      docLink.download = msg.fileName || 'dokumen';
+      docLink.className = 'chip-toggle-btn';
+      docLink.style.cssText = 'display:inline-block;margin-top:6px;text-decoration:none;font-size:12px;padding:8px 12px;';
+      docLink.textContent = `📄 ${msg.fileName || 'Dokumen'}  ⬇️`;
+      bubble.appendChild(docLink);
     }
 
     const timeEl = document.createElement('div');
@@ -1310,6 +1366,8 @@
     try {
       pendingImageUrl = '';
       pendingVideoUrl = '';
+      pendingFileUrl = '';
+      pendingFileName = '';
       pendingImageThumb.classList.add('hidden');
       pendingVideoThumb.classList.add('hidden');
       imagePreviewBar.classList.remove('hidden');
@@ -1348,6 +1406,8 @@
   removePendingImgBtn.addEventListener('click', () => {
     pendingImageUrl = '';
     pendingVideoUrl = '';
+    pendingFileUrl = '';
+    pendingFileName = '';
     imagePreviewBar.classList.add('hidden');
   });
 
@@ -1364,6 +1424,8 @@
       text,
       imageUrl: pendingImageUrl,
       videoUrl: pendingVideoUrl,
+      fileUrl: pendingFileUrl,
+      fileName: pendingFileName,
       sticker,
       replyToId: replyTarget ? replyTarget.id : '',
       replyToName: replyTarget ? replyTarget.name : '',
@@ -1389,13 +1451,15 @@
   chatForm.addEventListener('submit', (e) => {
     e.preventDefault();
     const text = messageInput.value.trim();
-    if (!text && !pendingImageUrl && !pendingVideoUrl) return;
+    if (!text && !pendingImageUrl && !pendingVideoUrl && !pendingFileUrl) return;
     sendChatPayload({ text });
     messageInput.value = '';
     safeSet('chatlan_draft_' + activeRoomId, '');
     mentionPopup.classList.add('hidden');
     pendingImageUrl = '';
     pendingVideoUrl = '';
+    pendingFileUrl = '';
+    pendingFileName = '';
     imagePreviewBar.classList.add('hidden');
     sendTyping(false);
     renderConversations();
@@ -1515,8 +1579,36 @@
 
   // Clear Chat History with Confirmation
   clearChatBtn.addEventListener('click', () => {
+    const en = currentLang === 'en';
+    if (activeRoomId && activeRoomId.startsWith('dm_') && activeTargetUserId) {
+      const choice = prompt(
+        en
+          ? `Options for "${activeRoomTitle.textContent}":\n1. Clear Chat History\n2. Delete Contact`
+          : `Pilihan untuk "${activeRoomTitle.textContent}":\n1. Hapus Riwayat Chat\n2. Hapus Kontak`,
+        '1'
+      );
+      if (choice === '2') {
+        const okDel = confirm(
+          en
+            ? `Delete contact "${activeRoomTitle.textContent}" and its chat history?`
+            : `Yakin ingin menghapus kontak "${activeRoomTitle.textContent}" beserta riwayat chatnya?`
+        );
+        if (okDel) {
+          hiddenContactIds.add(activeTargetUserId);
+          safeSet('chatlan_hidden_contacts', JSON.stringify([...hiddenContactIds]));
+          knownUsersData = knownUsersData.filter((u) => u.userId !== activeTargetUserId);
+          usersListData = usersListData.filter((u) => u.userId !== activeTargetUserId);
+          delete messagesByRoom[activeRoomId];
+          saveLocalHistory();
+          switchRoom('', '', '', '');
+          showToast(en ? 'Contact deleted' : 'Kontak dihapus');
+        }
+        return;
+      }
+      if (choice !== '1') return;
+    }
     const ok = confirm(
-      currentLang === 'en'
+      en
         ? 'Clear all chat history in this conversation?'
         : 'Yakin ingin menghapus semua riwayat chat di obrolan ini?'
     );

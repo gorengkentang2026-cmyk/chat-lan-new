@@ -166,12 +166,14 @@
       <div id="attachMenuPopup" class="mention-popup hidden">
         <button type="button" id="menuTakePhotoBtn" class="mention-item">📸 Ambil Foto (Kamera)</button>
         <button type="button" id="menuPickMediaBtn" class="mention-item">🖼️ Foto / Video (Galeri)</button>
+        <button type="button" id="menuPickDocBtn" class="mention-item">📄 Dokumen / File</button>
       </div>
 
       <!-- Compact Modern Composer -->
       <form id="chatForm" class="chat-composer">
         <input type="file" id="cameraCaptureInput" accept="image/*" capture="environment" hidden />
         <input type="file" id="chatImageInput" accept="image/*,video/*" hidden />
+        <input type="file" id="chatDocInput" accept="*/*" hidden />
         <button type="button" id="attachPlusBtn" class="composer-icon-btn" title="Lampiran">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
             <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
@@ -189,6 +191,7 @@
 
   <!-- Lightbox Modal for Fullscreen Photo -->
   <div id="lightboxModal" class="modal-overlay hidden">
+    <a id="downloadLightboxImgBtn" href="#" download="RDA_Photo.jpg" class="chip-toggle-btn" style="position:fixed;top:18px;right:68px;z-index:2010;text-decoration:none;background:rgba(15,23,42,0.85);color:#fff;">⬇️ Download</a>
     <button id="closeLightboxBtn" class="lightbox-close">✕</button>
     <img id="lightboxImg" src="" alt="Preview" class="lightbox-img" />
   </div>

@@ -46,10 +46,10 @@
                     android:id="@+id/tvWifiStatus"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text=""
+                    android:text="Mencari Host."
                     android:textColor="@color/accent_cyan"
                     android:textSize="11.5sp"
-                    android:visibility="gone" />
+                    android:visibility="visible" />
             </LinearLayout>
 
             <TextView

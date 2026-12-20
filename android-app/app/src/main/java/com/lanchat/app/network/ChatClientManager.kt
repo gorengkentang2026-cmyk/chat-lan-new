@@ -102,6 +102,8 @@ object ChatClientManager {
                     text = "🚫 Pesan ini telah dihapus",
                     imageUrl = "",
                     videoUrl = "",
+                    fileUrl = "",
+                    fileName = "",
                     sticker = "",
                     replyToId = "",
                     replyToName = "",
@@ -300,7 +302,7 @@ object ChatClientManager {
                     }
                     if (conn.responseCode == 200) {
                         val appTag = JSONObject(conn.inputStream.bufferedReader().readText()).optString("app")
-                        appTag == "RDAMessenger" || appTag == "ChatLAN"
+                        appTag == "RDAMessenger"
                     } else false
                 }.getOrDefault(false)
                 if (quickOk && found.compareAndSet(false, true) && !isConnected && !isConnecting) {
@@ -332,7 +334,7 @@ object ChatClientManager {
                         }
                         if (conn.responseCode == 200) {
                             val appTag = JSONObject(conn.inputStream.bufferedReader().readText()).optString("app")
-                            appTag == "RDAMessenger" || appTag == "ChatLAN"
+                            appTag == "RDAMessenger"
                         } else false
                     }.getOrDefault(false)
                     if (ok && found.compareAndSet(false, true) && !isConnected && !isConnecting) {
@@ -416,11 +418,12 @@ object ChatClientManager {
                         put("platform", "android")
                     }.toString()
                     wsClient?.send(scope, joinJson)
+                    flushPendingMessages(appCtx)
                     if (isHost) {
                         scope.launch {
                             delay(3500)
                             var checks = 0
-                            while (isHost && isConnected && (onlineUsers.size <= 1 || checks < 6)) {
+                            while (isHost && isConnected && (onlineUsers.size <= 2 || checks < 15)) {
                                 checks++
                                 val myLocalIp = UdpDiscovery.getLocalWifiIpAddress()
                                 val myStartedAt = ServerHolder.localServer?.hostStartedAt ?: System.currentTimeMillis()
@@ -441,7 +444,7 @@ object ChatClientManager {
                                 }
                                 job.join()
                                 if (switched || !isHost) break
-                                delay(12000)
+                                delay(15000)
                             }
                         }
                     }
@@ -466,7 +469,7 @@ object ChatClientManager {
                             startAsHost(appCtx, shareIp)
                         } else if (!locked.isNullOrBlank()) {
                             connectToHost(appCtx, locked, isHostMode = false, shareAddress = locked)
-                        } else if (hostIp != "127.0.0.1" && reconnectFailCount <= 2) {
+                        } else if (hostIp != "127.0.0.1" && reconnectFailCount <= 6) {
                             connectToHost(appCtx, hostIp, isHostMode = false, shareAddress = hostIp)
                         } else {
                             reconnectFailCount = 0
@@ -483,15 +486,8 @@ object ChatClientManager {
         wsClient?.send(scope, jsonString)
     }
 
-    fun sendChatMessage(context: Context, msg: ChatMessage, targetUserId: String) {
-        val list = messagesByRoom.getOrPut(msg.roomId) { mutableListOf() }
-        if (list.any { it.id == msg.id }) return
-        val pendingMsg = msg.copy(status = "pending")
-        list.add(pendingMsg)
-        ChatStorage.saveMessages(context.applicationContext, messagesByRoom)
-        listeners.forEach { it.onNewMessage(pendingMsg); it.onStateUpdated() }
-
-        val payload = JSONObject().apply {
+    private fun buildChatPayload(msg: ChatMessage, targetUserId: String): String {
+        return JSONObject().apply {
             put("type", "chat")
             put("id", msg.id)
             put("roomId", msg.roomId)
@@ -502,12 +498,56 @@ object ChatClientManager {
             put("text", msg.text)
             put("imageUrl", msg.imageUrl)
             put("videoUrl", msg.videoUrl)
+            put("fileUrl", msg.fileUrl)
+            put("fileName", msg.fileName)
             put("sticker", msg.sticker)
             put("replyToId", msg.replyToId)
             put("replyToName", msg.replyToName)
             put("replyToText", msg.replyToText)
             put("timestamp", msg.timestamp)
         }.toString()
+    }
+
+    private fun flushPendingMessages(appCtx: Context) {
+        scope.launch {
+            delay(1200)
+            if (!isConnected) return@launch
+            var updated = false
+            val snapshot = messagesByRoom.entries.toList()
+            for ((roomId, list) in snapshot) {
+                val targetUserId = if (roomId.startsWith("dm_")) {
+                    roomId.removePrefix("dm_").split("__").firstOrNull { it != userId } ?: ""
+                } else {
+                    ""
+                }
+                val size = list.size
+                for (i in 0 until size) {
+                    if (!isConnected || i >= list.size) break
+                    val msg = list[i]
+                    if (msg.userId == userId && msg.status == "pending") {
+                        val payload = buildChatPayload(msg, targetUserId)
+                        wsClient?.send(scope, payload)
+                        list[i] = msg.copy(status = "sent")
+                        updated = true
+                    }
+                }
+            }
+            if (updated) {
+                ChatStorage.saveMessages(appCtx, messagesByRoom)
+                listeners.forEach { it.onStateUpdated() }
+            }
+        }
+    }
+
+    fun sendChatMessage(context: Context, msg: ChatMessage, targetUserId: String) {
+        val list = messagesByRoom.getOrPut(msg.roomId) { mutableListOf() }
+        if (list.any { it.id == msg.id }) return
+        val pendingMsg = msg.copy(status = "pending")
+        list.add(pendingMsg)
+        ChatStorage.saveMessages(context.applicationContext, messagesByRoom)
+        listeners.forEach { it.onNewMessage(pendingMsg); it.onStateUpdated() }
+
+        val payload = buildChatPayload(msg, targetUserId)
         if (isConnected) {
             sendRawJson(payload)
         }

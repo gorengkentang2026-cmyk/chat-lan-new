@@ -29,6 +29,7 @@ class ChatAdapter(
     private val scope: CoroutineScope,
     private val onPhotoClick: (String) -> Unit,
     private val onVideoClick: (String) -> Unit,
+    private val onFileClick: (String, String) -> Unit,
     private val onMessageLongClick: (ChatMessage) -> Unit
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
@@ -88,6 +89,7 @@ class ChatAdapter(
                 tvText = holder.tvText,
                 ivPhoto = holder.ivPhoto,
                 tvVideoBadge = holder.tvVideoBadge,
+                tvFileBadge = holder.tvFileBadge,
                 tvTime = holder.tvTime,
                 tvTick = holder.tvTick,
                 tvReactions = holder.tvReactions,
@@ -104,6 +106,7 @@ class ChatAdapter(
                 tvText = holder.tvText,
                 ivPhoto = holder.ivPhoto,
                 tvVideoBadge = holder.tvVideoBadge,
+                tvFileBadge = holder.tvFileBadge,
                 tvTime = holder.tvTime,
                 tvTick = null,
                 tvReactions = holder.tvReactions,
@@ -123,6 +126,7 @@ class ChatAdapter(
         tvText: TextView,
         ivPhoto: ImageView,
         tvVideoBadge: TextView,
+        tvFileBadge: TextView,
         tvTime: TextView,
         tvTick: TextView?,
         tvReactions: TextView,
@@ -179,6 +183,15 @@ class ChatAdapter(
             tvVideoBadge.setOnClickListener { onVideoClick(msg.videoUrl) }
         } else {
             tvVideoBadge.visibility = View.GONE
+        }
+
+        if (msg.fileUrl.isNotBlank()) {
+            tvFileBadge.visibility = View.VISIBLE
+            val fname = msg.fileName.ifBlank { "Dokumen" }
+            tvFileBadge.text = "📄 $fname\n⬇ Ketuk untuk unduh"
+            tvFileBadge.setOnClickListener { onFileClick(msg.fileUrl, fname) }
+        } else {
+            tvFileBadge.visibility = View.GONE
         }
 
         val reactSummary = msg.reactions.entries
@@ -247,6 +260,7 @@ class ChatAdapter(
         val tvText: TextView = v.findViewById(R.id.tvText)
         val ivPhoto: ImageView = v.findViewById(R.id.ivPhoto)
         val tvVideoBadge: TextView = v.findViewById(R.id.tvVideoBadge)
+        val tvFileBadge: TextView = v.findViewById(R.id.tvFileBadge)
         val tvTime: TextView = v.findViewById(R.id.tvTime)
         val tvTick: TextView = v.findViewById(R.id.tvTick)
         val tvReactions: TextView = v.findViewById(R.id.tvReactions)
@@ -263,6 +277,7 @@ class ChatAdapter(
         val tvText: TextView = v.findViewById(R.id.tvText)
         val ivPhoto: ImageView = v.findViewById(R.id.ivPhoto)
         val tvVideoBadge: TextView = v.findViewById(R.id.tvVideoBadge)
+        val tvFileBadge: TextView = v.findViewById(R.id.tvFileBadge)
         val tvTime: TextView = v.findViewById(R.id.tvTime)
         val tvReactions: TextView = v.findViewById(R.id.tvReactions)
         val ivAvatar: ImageView = v.findViewById(R.id.ivAvatar)

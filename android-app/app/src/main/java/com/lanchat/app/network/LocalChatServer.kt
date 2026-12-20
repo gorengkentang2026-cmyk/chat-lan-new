@@ -271,7 +271,13 @@ class LocalChatServer(
                             fileName.endsWith(".mp4", true) -> "video/mp4"
                             fileName.endsWith(".webm", true) -> "video/webm"
                             fileName.endsWith(".png", true) -> "image/png"
-                            else -> "image/jpeg"
+                            fileName.endsWith(".jpg", true) || fileName.endsWith(".jpeg", true) -> "image/jpeg"
+                            fileName.endsWith(".webp", true) -> "image/webp"
+                            fileName.endsWith(".pdf", true) -> "application/pdf"
+                            fileName.endsWith(".txt", true) -> "text/plain"
+                            fileName.endsWith(".csv", true) -> "text/csv"
+                            fileName.endsWith(".zip", true) -> "application/zip"
+                            else -> "application/octet-stream"
                         }
                         val bytes = file.readBytes()
                         writeHttpResponse(output, 200, ctype, bytes)
@@ -620,6 +626,8 @@ class LocalChatServer(
                     put("text", json.optString("text", ""))
                     put("imageUrl", json.optString("imageUrl", ""))
                     put("videoUrl", json.optString("videoUrl", ""))
+                    put("fileUrl", json.optString("fileUrl", ""))
+                    put("fileName", json.optString("fileName", ""))
                     put("sticker", json.optString("sticker", ""))
                     put("replyToId", json.optString("replyToId", ""))
                     put("replyToName", json.optString("replyToName", ""))
@@ -679,6 +687,8 @@ class LocalChatServer(
                         target.put("text", "🚫 Pesan ini telah dihapus")
                         target.put("imageUrl", "")
                         target.put("videoUrl", "")
+                        target.put("fileUrl", "")
+                        target.put("fileName", "")
                         target.put("sticker", "")
                         target.put("replyToId", "")
                         target.put("replyToName", "")

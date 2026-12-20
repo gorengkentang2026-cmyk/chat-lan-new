@@ -26,6 +26,8 @@ data class ChatMessage(
     val text: String = "",
     val imageUrl: String = "",
     val videoUrl: String = "",
+    val fileUrl: String = "",
+    val fileName: String = "",
     val sticker: String = "",
     val replyToId: String = "",
     val replyToName: String = "",

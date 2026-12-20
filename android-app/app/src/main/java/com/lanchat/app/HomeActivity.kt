@@ -46,6 +46,9 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
     private var pendingNewGroupAvatarUrl = ""
     private var incomingCallDialog: AlertDialog? = null
     private var pinLockDialog: AlertDialog? = null
+    private val homeStatusHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var homeDotStep = 0
+    private var homeStatusTicker: Runnable? = null
     private var pendingNewGroupPhotoLabel: TextView? = null
     private var pendingEditGroupId: String = ""
     private var pendingPinGroup: ChatGroup? = null
@@ -185,6 +188,7 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
                 if (input.text.toString().trim() == savedPin) {
                     ChatClientManager.isAppUnlocked = true
                     binding.pinLockPrivacyOverlay.visibility = View.GONE
+                    showWhatsNewIfUpdated()
                 } else {
                     Toast.makeText(this, "PIN salah!", Toast.LENGTH_SHORT).show()
                     checkAppSecurityPin()
@@ -243,6 +247,9 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
         ChatClientManager.isAppInForeground = true
         ChatClientManager.activeChatRoomId = null
         checkAppSecurityPin()
+        if (prefs.getString("app_security_pin", "").isNullOrEmpty() || ChatClientManager.isAppUnlocked) {
+            showWhatsNewIfUpdated()
+        }
         handleCallNotificationIntent(intent)
         ChatClientManager.pendingIncomingCall?.let { onCallSignal(it) }
         binding.etSearchChat.hint = AppStrings.tr(this, "search_hint")
@@ -254,18 +261,76 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
         if (ChatClientManager.avatarUriString.isNotBlank()) {
             runCatching { binding.ivMyAvatar.setImageURI(Uri.parse(ChatClientManager.avatarUriString)) }
         }
+        startHomeStatusTicker()
         rebuildConversations()
+    }
+
+    private fun showWhatsNewIfUpdated() {
+        val pkgInfo = runCatching { packageManager.getPackageInfo(packageName, 0) }.getOrNull() ?: return
+        @Suppress("DEPRECATION")
+        val vCode = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+            pkgInfo.longVersionCode.toInt()
+        } else {
+            pkgInfo.versionCode
+        }
+        val vName = pkgInfo.versionName ?: "1.0"
+        val lastSeen = prefs.getInt("last_seen_version_code", 0)
+        if (vCode <= lastSeen) return
+        prefs.edit().putInt("last_seen_version_code", vCode).apply()
+        if (isFinishing || isDestroyed) return
+        AlertDialog.Builder(this)
+            .setTitle("🎉 Update RDA Messenger v$vName")
+            .setMessage(
+                "Apa yang baru di versi ini:\n\n" +
+                    "• Auto-kirim ulang pesan tertunda (🕒) otomatis saat WiFi tersambung kembali\n" +
+                    "• Fitur Kirim & Download Dokumen/File + Download Foto & Video ke Galeri\n" +
+                    "• Status Mode Host/Client & animasi Mencari Host di beranda (+ simbol 🔒 jika dikunci)\n" +
+                    "• Tombol Locked IP otomatis dinonaktifkan saat mode Host WiFi\n" +
+                    "• Layar gelap privasi saat aplikasi dikunci PIN\n" +
+                    "• Perbaikan Locked IP, anti double Host, & konfirmasi tersambung ke mode Client"
+            )
+            .setPositiveButton("Mengerti", null)
+            .show()
     }
 
     override fun onPause() {
         super.onPause()
         isForeground = false
         ChatClientManager.isAppInForeground = false
+        homeStatusTicker?.let { homeStatusHandler.removeCallbacks(it) }
     }
 
     override fun onDestroy() {
         super.onDestroy()
+        homeStatusTicker?.let { homeStatusHandler.removeCallbacks(it) }
         ChatClientManager.removeListener(this)
+    }
+
+    private fun startHomeStatusTicker() {
+        homeStatusTicker?.let { homeStatusHandler.removeCallbacks(it) }
+        val r = object : Runnable {
+            override fun run() {
+                if (isFinishing || isDestroyed) return
+                updateHomeStatusLabel()
+                homeStatusHandler.postDelayed(this, 450L)
+            }
+        }
+        homeStatusTicker = r
+        homeStatusHandler.post(r)
+    }
+
+    private fun updateHomeStatusLabel() {
+        val isLocked = prefs.getBoolean("is_ip_locked", false)
+        val lockSuffix = if (isLocked) " 🔒" else ""
+        val txt = when {
+            ChatClientManager.isHost -> "Mode: Host$lockSuffix"
+            ChatClientManager.isConnected -> "Mode: Client$lockSuffix"
+            else -> {
+                homeDotStep = (homeDotStep + 1) % 3
+                "Mencari Host" + ".".repeat(homeDotStep + 1) + lockSuffix
+            }
+        }
+        binding.tvWifiStatus.text = txt
     }
 
     override fun onStateUpdated() {
@@ -276,7 +341,7 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
 
     override fun onStatusChanged(statusText: String) {
         runOnUiThread {
-            if (!isFinishing && !isDestroyed) binding.tvWifiStatus.text = statusText
+            if (!isFinishing && !isDestroyed) updateHomeStatusLabel()
         }
     }
 
@@ -533,6 +598,7 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
             msg.type == "system" -> msg.text
             msg.sticker.isNotBlank() -> "${prefix}Stiker ${msg.sticker}"
             msg.videoUrl.isNotBlank() -> "${prefix}🎥 Video"
+            msg.fileUrl.isNotBlank() -> "${prefix}📄 ${msg.fileName.ifBlank { "Dokumen" }}"
             msg.imageUrl.isNotBlank() -> "${prefix}📷 Foto"
             else -> "$prefix${msg.text}"
         }
@@ -690,6 +756,7 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
         val body = when {
             msg.sticker.isNotBlank() -> "Mengirim stiker ${msg.sticker}"
             msg.videoUrl.isNotBlank() -> "Mengirim video"
+            msg.fileUrl.isNotBlank() -> "Mengirim dokumen"
             msg.imageUrl.isNotBlank() -> "Mengirim foto"
             else -> msg.text
         }

@@ -173,6 +173,8 @@ object ChatStorage {
             put("text", m.text)
             put("imageUrl", m.imageUrl)
             put("videoUrl", m.videoUrl)
+            put("fileUrl", m.fileUrl)
+            put("fileName", m.fileName)
             put("sticker", m.sticker)
             put("replyToId", m.replyToId)
             put("replyToName", m.replyToName)
@@ -213,6 +215,8 @@ object ChatStorage {
             text = o.optString("text"),
             imageUrl = o.optString("imageUrl"),
             videoUrl = o.optString("videoUrl"),
+            fileUrl = o.optString("fileUrl"),
+            fileName = o.optString("fileName"),
             sticker = o.optString("sticker"),
             replyToId = o.optString("replyToId"),
             replyToName = o.optString("replyToName"),

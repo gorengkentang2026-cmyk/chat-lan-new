@@ -390,6 +390,8 @@ def handle_client(conn):
                             "text": data.get("text", ""),
                             "imageUrl": data.get("imageUrl", ""),
                             "videoUrl": data.get("videoUrl", ""),
+                            "fileUrl": data.get("fileUrl", ""),
+                            "fileName": data.get("fileName", ""),
                             "sticker": data.get("sticker", ""),
                             "replyToId": data.get("replyToId", ""),
                             "replyToName": data.get("replyToName", ""),
@@ -433,6 +435,8 @@ def handle_client(conn):
                                 target["text"] = "🚫 Pesan ini telah dihapus"
                                 target["imageUrl"] = ""
                                 target["videoUrl"] = ""
+                                target["fileUrl"] = ""
+                                target["fileName"] = ""
                                 target["sticker"] = ""
                                 target["replyToId"] = ""
                                 target["replyToName"] = ""
@@ -551,7 +555,8 @@ def handle_client(conn):
             fname = os.path.basename(path)
             fpath = os.path.join(UPLOAD_DIR, fname)
             if os.path.isfile(fpath):
-                ctype = "video/mp4" if fname.lower().endswith(".mp4") else ("video/webm" if fname.lower().endswith(".webm") else "image/jpeg")
+                import mimetypes
+                ctype = mimetypes.guess_type(fname)[0] or "application/octet-stream"
                 with open(fpath, "rb") as f:
                     send_http(conn, 200, ctype, f.read())
             else:

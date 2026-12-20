@@ -269,7 +269,7 @@ class SettingsActivity : AppCompatActivity() {
         val isLocked = prefs.getBoolean("is_ip_locked", false)
         val lockedIp = prefs.getString("locked_ip", "") ?: ""
         binding.etIpAddress.setText(if (isLocked && lockedIp.isNotBlank()) lockedIp else "")
-        binding.btnToggleLockIp.text = if (isLocked) "🔒 Locked" else "🔓 Auto IP"
+        updateLockButtonState()
         startStatusTicker()
 
         binding.btnRefreshWifi.setOnClickListener {
@@ -292,26 +292,91 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         binding.btnToggleLockIp.setOnClickListener {
+            if (ChatClientManager.isHost) {
+                Toast.makeText(this, "Tombol Locked tidak tersedia saat menjadi Host WiFi", Toast.LENGTH_SHORT).show()
+                updateLockButtonState()
+                return@setOnClickListener
+            }
             val newLock = !prefs.getBoolean("is_ip_locked", false)
-            val ipVal = binding.etIpAddress.text.toString().trim().ifEmpty { localIp }
-            prefs.edit().putBoolean("is_ip_locked", newLock).putString("locked_ip", ipVal).apply()
-            binding.btnToggleLockIp.text = if (newLock) "🔒 Locked" else "🔓 Auto IP"
-            Toast.makeText(this, if (newLock) "IP dikunci ke $ipVal" else "IP dibuka (Auto)", Toast.LENGTH_SHORT).show()
+            if (newLock) {
+                val activeHost = if (!ChatClientManager.isHost && ChatClientManager.isConnected && ChatClientManager.hostIp != "127.0.0.1") {
+                    ChatClientManager.hostIp
+                } else {
+                    UdpDiscovery.getLocalWifiIpAddress()
+                }
+                val ipVal = binding.etIpAddress.text.toString().trim().ifEmpty { activeHost }
+                confirmSettingChange("Kunci koneksi ke IP Host $ipVal?") {
+                    prefs.edit().putBoolean("is_ip_locked", true).putString("locked_ip", ipVal).apply()
+                    binding.etIpAddress.setText(ipVal)
+                    binding.btnToggleLockIp.text = "🔒 Locked"
+                    if (!ChatClientManager.isHost && ipVal != ChatClientManager.hostIp) {
+                        ChatClientManager.connectToHost(this, ipVal, isHostMode = false, shareAddress = ipVal, force = true)
+                        binding.tvBrowserUrl.text = "http://$ipVal:${ChatClientManager.port}"
+                    }
+                    Toast.makeText(this, "IP dikunci ke $ipVal", Toast.LENGTH_SHORT).show()
+                }
+            } else {
+                confirmSettingChange("Buka kunci IP dan kembali ke mode Auto IP?") {
+                    prefs.edit().putBoolean("is_ip_locked", false).apply()
+                    binding.etIpAddress.setText("")
+                    binding.btnToggleLockIp.text = "🔓 Auto IP"
+                    Toast.makeText(this, "IP dibuka (Auto IP)", Toast.LENGTH_SHORT).show()
+                }
+            }
         }
 
         binding.btnBecomeHost.setOnClickListener {
-            val ipVal = binding.etIpAddress.text.toString().trim().ifEmpty { localIp }
-            ChatClientManager.startAsHost(this, ipVal)
-            binding.tvBrowserUrl.text = "http://$ipVal:${ChatClientManager.port}"
-            Toast.makeText(this, "Mode Host WiFi diaktifkan", Toast.LENGTH_SHORT).show()
+            val freshLocal = UdpDiscovery.getLocalWifiIpAddress()
+            confirmSettingChange("Jadikan perangkat ini sebagai Host WiFi ($freshLocal)?") {
+                prefs.edit().putBoolean("is_ip_locked", false).apply()
+                binding.btnToggleLockIp.text = "🔓 Auto IP"
+                ChatClientManager.startAsHost(this, freshLocal)
+                updateLockButtonState()
+                binding.tvBrowserUrl.text = "http://$freshLocal:${ChatClientManager.port}"
+                Toast.makeText(this, "Mode Host WiFi diaktifkan", Toast.LENGTH_SHORT).show()
+            }
         }
 
         binding.btnConnectIp.setOnClickListener {
             val ipVal = binding.etIpAddress.text.toString().trim()
-            if (ipVal.isNotEmpty()) {
+            if (ipVal.isEmpty()) {
+                Toast.makeText(this, "Masukkan IP Host WiFi terlebih dahulu", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            confirmSettingChange("Gabung ke IP Host $ipVal sebagai Client?") {
                 ChatClientManager.connectToHost(this, ipVal, isHostMode = false, shareAddress = ipVal, force = true)
                 binding.tvBrowserUrl.text = "http://$ipVal:${ChatClientManager.port}"
                 Toast.makeText(this, "Menghubungkan ke $ipVal...", Toast.LENGTH_SHORT).show()
+                lifecycleScope.launch {
+                    var ok = false
+                    repeat(16) {
+                        if (ChatClientManager.isConnected && !ChatClientManager.isHost && ChatClientManager.hostIp == ipVal) {
+                            ok = true
+                            return@repeat
+                        }
+                        kotlinx.coroutines.delay(250)
+                    }
+                    if (!isFinishing && !isDestroyed) {
+                        if (ok) {
+                            AlertDialog.Builder(this@SettingsActivity)
+                                .setTitle("✅ Tersambung ke Mode Client")
+                                .setMessage("Berhasil terhubung ke Host WiFi $ipVal.")
+                                .setPositiveButton("OK", null)
+                                .setNeutralButton("🔒 Kunci IP Ini") { _, _ ->
+                                    prefs.edit().putBoolean("is_ip_locked", true).putString("locked_ip", ipVal).apply()
+                                    binding.btnToggleLockIp.text = "🔒 Locked"
+                                    Toast.makeText(this@SettingsActivity, "IP dikunci ke $ipVal", Toast.LENGTH_SHORT).show()
+                                }
+                                .show()
+                        } else {
+                            AlertDialog.Builder(this@SettingsActivity)
+                                .setTitle("❌ Gagal Tersambung")
+                                .setMessage("Tidak dapat terhubung ke $ipVal. Pastikan IP Host benar dan berada di WiFi yang sama.")
+                                .setPositiveButton("Tutup", null)
+                                .show()
+                        }
+                    }
+                }
             }
         }
 
@@ -338,11 +403,24 @@ class SettingsActivity : AppCompatActivity() {
                     }
                 }
                 binding.tvWifiModeInfo.text = "IP: $ipNow • Mode: $modeText"
+                updateLockButtonState()
                 statusHandler.postDelayed(this, 450L)
             }
         }
         statusTicker = r
         statusHandler.post(r)
+    }
+
+    private fun updateLockButtonState() {
+        val isHost = ChatClientManager.isHost
+        val isLocked = prefs.getBoolean("is_ip_locked", false)
+        binding.btnToggleLockIp.isEnabled = !isHost
+        binding.btnToggleLockIp.alpha = if (isHost) 0.45f else 1.0f
+        binding.btnToggleLockIp.text = when {
+            isHost -> "🚫 Locked (Host)"
+            isLocked -> "🔒 Locked"
+            else -> "🔓 Auto IP"
+        }
     }
 
     override fun onDestroy() {

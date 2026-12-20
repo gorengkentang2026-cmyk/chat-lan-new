@@ -238,7 +238,7 @@ object UdpDiscovery {
                                 val body = conn.inputStream.bufferedReader().readText()
                                 val json = JSONObject(body)
                                 val appTag = json.optString("app")
-                                if (appTag == "RDAMessenger" || appTag == "ChatLAN") {
+                                if (appTag == "RDAMessenger") {
                                     onRoomFound(
                                         DiscoveredRoom(
                                             hostName = json.optString("hostName", "RDA Messenger"),

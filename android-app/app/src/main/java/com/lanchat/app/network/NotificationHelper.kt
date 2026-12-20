@@ -222,6 +222,7 @@ object NotificationHelper {
             val body = when {
                 msg.sticker.isNotBlank() -> "Mengirim stiker ${msg.sticker}"
                 msg.videoUrl.isNotBlank() -> "🎥 Mengirim video"
+                msg.fileUrl.isNotBlank() -> "📄 ${msg.fileName.ifBlank { "Mengirim dokumen" }}"
                 msg.imageUrl.isNotBlank() -> "📷 Mengirim foto"
                 else -> msg.text
             }

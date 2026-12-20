@@ -120,6 +120,7 @@
   const lightboxModal = document.getElementById('lightboxModal');
   const lightboxImg = document.getElementById('lightboxImg');
   const closeLightboxBtn = document.getElementById('closeLightboxBtn');
+  const downloadLightboxImgBtn = document.getElementById('downloadLightboxImgBtn');
 
   const openWebSettingsBtn = document.getElementById('openWebSettingsBtn');
   const webSettingsModal = document.getElementById('webSettingsModal');
@@ -562,6 +563,10 @@
       img.loading = 'lazy';
       img.addEventListener('click', () => {
         lightboxImg.src = msg.imageUrl;
+        if (downloadLightboxImgBtn) {
+          downloadLightboxImgBtn.href = msg.imageUrl;
+          downloadLightboxImgBtn.download = `RDA_${Date.now()}.jpg`;
+        }
         lightboxModal.classList.remove('hidden');
       });
       bubble.appendChild(img);
@@ -1515,8 +1520,36 @@
 
   // Clear Chat History with Confirmation
   clearChatBtn.addEventListener('click', () => {
+    const en = currentLang === 'en';
+    if (activeRoomId && activeRoomId.startsWith('dm_') && activeTargetUserId) {
+      const choice = prompt(
+        en
+          ? `Options for "${activeRoomTitle.textContent}":\n1. Clear Chat History\n2. Delete Contact`
+          : `Pilihan untuk "${activeRoomTitle.textContent}":\n1. Hapus Riwayat Chat\n2. Hapus Kontak`,
+        '1'
+      );
+      if (choice === '2') {
+        const okDel = confirm(
+          en
+            ? `Delete contact "${activeRoomTitle.textContent}" and its chat history?`
+            : `Yakin ingin menghapus kontak "${activeRoomTitle.textContent}" beserta riwayat chatnya?`
+        );
+        if (okDel) {
+          hiddenContactIds.add(activeTargetUserId);
+          safeSet('chatlan_hidden_contacts', JSON.stringify([...hiddenContactIds]));
+          knownUsersData = knownUsersData.filter((u) => u.userId !== activeTargetUserId);
+          usersListData = usersListData.filter((u) => u.userId !== activeTargetUserId);
+          delete messagesByRoom[activeRoomId];
+          saveLocalHistory();
+          switchRoom('', '', '', '');
+          showToast(en ? 'Contact deleted' : 'Kontak dihapus');
+        }
+        return;
+      }
+      if (choice !== '1') return;
+    }
     const ok = confirm(
-      currentLang === 'en'
+      en
         ? 'Clear all chat history in this conversation?'
         : 'Yakin ingin menghapus semua riwayat chat di obrolan ini?'
     );
