@@ -23,7 +23,9 @@ import android.text.Editable
 import android.text.TextWatcher
 import android.util.Base64
 import java.util.concurrent.LinkedBlockingQueue
+import android.view.MotionEvent
 import android.view.View
+import android.view.MotionEvent
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import android.widget.EditText
@@ -63,6 +65,8 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
     private var pendingVideoUrl: String = ""
     private var pendingFileUrl: String = ""
     private var pendingFileName: String = ""
+    private var isGroupPinUnlocked: Boolean = false
+    private var groupPinDialog: AlertDialog? = null
     private var replyToMessage: ChatMessage? = null
     private var cameraPhotoUri: Uri? = null
 
@@ -315,6 +319,7 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
         binding.btnChatMenu.setOnClickListener { showChatMenuDialog() }
         binding.btnOnlineUsers.visibility = View.VISIBLE
 
+        checkAndEnforceGroupPinLock()
         refreshMessages()
     }
 
@@ -777,8 +782,10 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
         }
     }
 
+    @Suppress("ClickableViewAccessibility")
     private fun showFullscreenPhoto(imageUrl: String) {
         val dialog = Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+        dialog.setCancelable(true)
         val root = android.widget.FrameLayout(this).apply {
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -792,8 +799,71 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
             scaleType = ImageView.ScaleType.FIT_CENTER
-            setOnClickListener { dialog.dismiss() }
         }
+
+        var currentScale = 1f
+        var lastTouchX = 0f
+        var lastTouchY = 0f
+        var activePointerId = MotionEvent.INVALID_POINTER_ID
+
+        val scaleDetector = android.view.ScaleGestureDetector(this, object : android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            override fun onScale(detector: android.view.ScaleGestureDetector): Boolean {
+                currentScale = (currentScale * detector.scaleFactor).coerceIn(1f, 5f)
+                iv.scaleX = currentScale
+                iv.scaleY = currentScale
+                if (currentScale <= 1.01f) {
+                    iv.translationX = 0f
+                    iv.translationY = 0f
+                }
+                return true
+            }
+        })
+
+        val tapDetector = android.view.GestureDetector(this, object : android.view.GestureDetector.SimpleOnGestureListener() {
+            override fun onDoubleTap(e: MotionEvent): Boolean {
+                if (currentScale > 1.2f) {
+                    currentScale = 1f
+                    iv.scaleX = 1f
+                    iv.scaleY = 1f
+                    iv.translationX = 0f
+                    iv.translationY = 0f
+                } else {
+                    currentScale = 2.5f
+                    iv.scaleX = currentScale
+                    iv.scaleY = currentScale
+                }
+                return true
+            }
+        })
+
+        iv.setOnTouchListener { _, event ->
+            scaleDetector.onTouchEvent(event)
+            tapDetector.onTouchEvent(event)
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    lastTouchX = event.rawX
+                    lastTouchY = event.rawY
+                    activePointerId = event.getPointerId(0)
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (!scaleDetector.isInProgress && currentScale > 1.01f && event.pointerCount == 1) {
+                        val dx = event.rawX - lastTouchX
+                        val dy = event.rawY - lastTouchY
+                        val maxTx = (iv.width * (currentScale - 1f)) / 2f
+                        val maxTy = (iv.height * (currentScale - 1f)) / 2f
+                        iv.translationX = (iv.translationX + dx).coerceIn(-maxTx, maxTx)
+                        iv.translationY = (iv.translationY + dy).coerceIn(-maxTy, maxTy)
+                    }
+                    lastTouchX = event.rawX
+                    lastTouchY = event.rawY
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    activePointerId = MotionEvent.INVALID_POINTER_ID
+                }
+            }
+            true
+        }
+
         val btnDownload = android.widget.TextView(this).apply {
             text = "⬇️ Download Foto"
             setTextColor(0xFFFFFFFF.toInt())
@@ -1315,6 +1385,63 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
             val am = getSystemService(AUDIO_SERVICE) as AudioManager
             am.mode = AudioManager.MODE_NORMAL
         }
+    }
+
+    override fun onPinResult(groupId: String, ok: Boolean) {
+        if (groupId != roomId) return
+        runOnUiThread {
+            if (ok) {
+                isGroupPinUnlocked = true
+                binding.groupPinLockOverlay.visibility = View.GONE
+                groupPinDialog?.dismiss()
+                groupPinDialog = null
+            } else {
+                Toast.makeText(this, "❌ PIN grup salah", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun checkAndEnforceGroupPinLock() {
+        if (!roomId.startsWith("grp_") || isGroupPinUnlocked) {
+            binding.groupPinLockOverlay.visibility = View.GONE
+            return
+        }
+        val grp = ChatClientManager.groupsList.firstOrNull { it.id == roomId }
+        if (grp == null || !grp.hasPin) {
+            isGroupPinUnlocked = true
+            binding.groupPinLockOverlay.visibility = View.GONE
+            return
+        }
+        binding.groupPinLockOverlay.visibility = View.VISIBLE
+        if (groupPinDialog?.isShowing == true) return
+
+        val input = EditText(this).apply {
+            hint = "Masukkan PIN grup"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        }
+        val dlg = AlertDialog.Builder(this)
+            .setTitle("🔒 Grup Terkunci (${grp.name})")
+            .setMessage("Masukkan PIN grup yang benar untuk membuka obrolan.")
+            .setView(input)
+            .setCancelable(false)
+            .setPositiveButton("Masuk", null)
+            .setNegativeButton("Kembali") { _, _ ->
+                groupPinDialog = null
+                finish()
+            }
+            .create()
+        dlg.setOnShowListener {
+            dlg.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
+                val pin = input.text.toString().trim()
+                if (pin.isEmpty()) {
+                    Toast.makeText(this, "Masukkan PIN terlebih dahulu", Toast.LENGTH_SHORT).show()
+                } else {
+                    ChatClientManager.verifyGroupPin(grp.id, pin)
+                }
+            }
+        }
+        groupPinDialog = dlg
+        dlg.show()
     }
 
     override fun onCallAudio(fromUserId: String, base64Pcm: String) {

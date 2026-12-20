@@ -122,9 +122,7 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
         ChatClientManager.initFromStorage(this, uid, devId, fullName, avatarUri)
         ChatClientManager.addListener(this)
 
-        if (avatarUri.isNotBlank()) {
-            runCatching { binding.ivMyAvatar.setImageURI(Uri.parse(avatarUri)) }
-        }
+        refreshMyAvatar()
         binding.ivMyAvatar.setOnClickListener { pickAvatarLauncher.launch("image/*") }
 
         adapter = ConversationAdapter(
@@ -258,11 +256,26 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
         } else {
             AppStrings.tr(this, "new_group_btn")
         }
-        if (ChatClientManager.avatarUriString.isNotBlank()) {
-            runCatching { binding.ivMyAvatar.setImageURI(Uri.parse(ChatClientManager.avatarUriString)) }
-        }
+        refreshMyAvatar()
         startHomeStatusTicker()
         rebuildConversations()
+    }
+
+    private fun refreshMyAvatar() {
+        val localUri = prefs.getString("avatar_uri", "") ?: ""
+        val source = localUri.ifBlank { ChatClientManager.avatarUriString }.ifBlank { ChatClientManager.uploadedAvatarUrl }
+        if (source.isBlank()) {
+            binding.ivMyAvatar.setImageResource(R.drawable.ic_default_avatar)
+        } else if (source.startsWith("content://") || source.startsWith("file://")) {
+            val ok = runCatching {
+                binding.ivMyAvatar.setImageURI(null)
+                binding.ivMyAvatar.setImageURI(Uri.parse(source))
+                true
+            }.getOrDefault(false)
+            if (!ok) binding.ivMyAvatar.setImageResource(R.drawable.ic_default_avatar)
+        } else {
+            ImageUploader.loadInto(lifecycleScope, ChatClientManager.serverBaseUrl, source, binding.ivMyAvatar, R.drawable.ic_default_avatar)
+        }
     }
 
     private fun showWhatsNewIfUpdated() {
@@ -447,16 +460,6 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
     }
 
     private fun handleConversationClick(item: ConversationItem) {
-        if (item.isGroup) {
-            val grp = ChatClientManager.groupsList.firstOrNull { it.id == item.roomId }
-            if (grp != null && grp.hasPin &&
-                grp.adminId != ChatClientManager.userId &&
-                !grp.members.contains(ChatClientManager.userId)
-            ) {
-                showEnterGroupPinDialog(grp)
-                return
-            }
-        }
         openChatScreen(item.roomId, item.title, item.targetUserId)
     }
 

@@ -73,6 +73,7 @@
                 android:background="@drawable/bg_avatar_ring"
                 android:padding="2dp"
                 android:scaleType="centerCrop"
+                android:src="@drawable/ic_default_avatar"
                 app:shapeAppearanceOverlay="@style/CircleImageStyle" />
 
             <ImageButton
