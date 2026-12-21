@@ -52,6 +52,7 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
     private var pendingNewGroupPhotoLabel: TextView? = null
     private var pendingEditGroupId: String = ""
     private var pendingPinGroup: ChatGroup? = null
+    private var groupPinDialog: AlertDialog? = null
 
     private val prefs by lazy { getSharedPreferences("chatlan_prefs", MODE_PRIVATE) }
 
@@ -370,12 +371,16 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
 
     override fun onPinResult(groupId: String, ok: Boolean) {
         runOnUiThread {
-            val grp = pendingPinGroup ?: ChatClientManager.groupsList.firstOrNull { it.id == groupId }
-            if (ok && grp != null) {
+            val grp = pendingPinGroup
+            if (grp == null || grp.id != groupId) return@runOnUiThread
+            if (ok) {
+                ChatClientManager.unlockedGroupIds.add(groupId)
+                groupPinDialog?.dismiss()
+                groupPinDialog = null
                 pendingPinGroup = null
                 openChatScreen(grp.id, grp.name, "")
             } else {
-                Toast.makeText(this, "PIN grup salah!", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "❌ PIN grup salah!", Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -460,6 +465,13 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
     }
 
     private fun handleConversationClick(item: ConversationItem) {
+        if (item.isGroup) {
+            val grp = ChatClientManager.groupsList.firstOrNull { it.id == item.roomId }
+            if (grp != null && grp.hasPin && !ChatClientManager.unlockedGroupIds.contains(grp.id)) {
+                showEnterGroupPinDialog(grp)
+                return
+            }
+        }
         openChatScreen(item.roomId, item.title, item.targetUserId)
     }
 
@@ -473,23 +485,35 @@ class HomeActivity : AppCompatActivity(), ChatClientManager.Listener {
     }
 
     private fun showEnterGroupPinDialog(grp: ChatGroup) {
+        if (groupPinDialog?.isShowing == true) return
+        pendingPinGroup = grp
         val input = EditText(this).apply {
             hint = "Masukkan PIN grup"
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
         }
-        AlertDialog.Builder(this)
+        val dlg = AlertDialog.Builder(this)
             .setTitle("🔒 Grup Terkunci (${grp.name})")
-            .setMessage("Masukkan PIN untuk masuk atau minta Admin grup mengundang Anda.")
+            .setMessage("Masukkan PIN grup yang benar untuk membuka obrolan.")
             .setView(input)
-            .setPositiveButton("Masuk") { _, _ ->
+            .setCancelable(false)
+            .setPositiveButton("Masuk", null)
+            .setNegativeButton(AppStrings.tr(this, "cancel")) { _, _ ->
+                pendingPinGroup = null
+                groupPinDialog = null
+            }
+            .create()
+        dlg.setOnShowListener {
+            dlg.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
                 val pin = input.text.toString().trim()
-                if (pin.isNotEmpty()) {
-                    pendingPinGroup = grp
+                if (pin.isEmpty()) {
+                    Toast.makeText(this, "Masukkan PIN terlebih dahulu", Toast.LENGTH_SHORT).show()
+                } else {
                     ChatClientManager.verifyGroupPin(grp.id, pin)
                 }
             }
-            .setNegativeButton(AppStrings.tr(this, "cancel"), null)
-            .show()
+        }
+        groupPinDialog = dlg
+        dlg.show()
     }
 
     private fun rebuildConversations() {

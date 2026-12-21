@@ -1390,6 +1390,7 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
         if (groupId != roomId) return
         runOnUiThread {
             if (ok) {
+                ChatClientManager.unlockedGroupIds.add(groupId)
                 isGroupPinUnlocked = true
                 binding.groupPinLockOverlay.visibility = View.GONE
                 groupPinDialog?.dismiss()
@@ -1401,7 +1402,8 @@ class ChatActivity : AppCompatActivity(), ChatClientManager.Listener {
     }
 
     private fun checkAndEnforceGroupPinLock() {
-        if (!roomId.startsWith("grp_") || isGroupPinUnlocked) {
+        if (!roomId.startsWith("grp_") || isGroupPinUnlocked || ChatClientManager.unlockedGroupIds.contains(roomId)) {
+            isGroupPinUnlocked = true
             binding.groupPinLockOverlay.visibility = View.GONE
             return
         }

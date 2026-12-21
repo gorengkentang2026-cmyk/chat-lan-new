@@ -49,6 +49,8 @@ object ChatClientManager {
     val knownUsers = java.util.concurrent.CopyOnWriteArrayList<ChatUser>()
     val hiddenContactIds = java.util.concurrent.CopyOnWriteArraySet<String>()
     val groupsList = java.util.concurrent.CopyOnWriteArrayList<ChatGroup>()
+    val unlockedGroupIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val localGroupPins = java.util.concurrent.ConcurrentHashMap<String, String>()
     val messagesByRoom = java.util.concurrent.ConcurrentHashMap<String, MutableList<ChatMessage>>()
     val unreadByRoom = java.util.concurrent.ConcurrentHashMap<String, Int>()
 
@@ -600,6 +602,10 @@ object ChatClientManager {
         val groupId = existing?.id ?: "grp_${java.util.UUID.randomUUID().toString().take(8)}"
         if (existing == null) {
             groupsList.add(ChatGroup(groupId, clean, avatarUrl, adminId = userId, hasPin = pin.isNotEmpty(), members = listOf(userId)))
+            if (pin.isNotEmpty()) {
+                localGroupPins[groupId] = pin.trim()
+                unlockedGroupIds.remove(groupId)
+            }
             ChatStorage.saveGroups(context.applicationContext, groupsList)
             listeners.forEach { it.onStateUpdated() }
         }
@@ -614,10 +620,17 @@ object ChatClientManager {
     }
 
     fun verifyGroupPin(groupId: String, pin: String) {
+        val clean = pin.trim()
+        val localPin = localGroupPins[groupId]
+        if (!isConnected && !localPin.isNullOrEmpty() && localPin == clean) {
+            unlockedGroupIds.add(groupId)
+            listeners.forEach { it.onPinResult(groupId, true) }
+            return
+        }
         val payload = JSONObject().apply {
             put("type", "verify_group_pin")
             put("groupId", groupId)
-            put("pin", pin)
+            put("pin", clean)
         }.toString()
         sendRawJson(payload)
     }
@@ -696,6 +709,13 @@ object ChatClientManager {
 
     fun updateGroupAccessPin(context: Context, groupId: String, pin: String) {
         val cleanPin = pin.trim()
+        if (cleanPin.isNotEmpty()) {
+            localGroupPins[groupId] = cleanPin
+            unlockedGroupIds.remove(groupId)
+        } else {
+            localGroupPins.remove(groupId)
+            unlockedGroupIds.remove(groupId)
+        }
         val idx = groupsList.indexOfFirst { it.id == groupId }
         if (idx >= 0) {
             val g = groupsList[idx]
@@ -855,6 +875,7 @@ object ChatClientManager {
             "pin_verified" -> {
                 val gId = json.optString("groupId", "")
                 val ok = json.optBoolean("ok", false)
+                if (ok && gId.isNotBlank()) unlockedGroupIds.add(gId)
                 listeners.forEach { it.onPinResult(gId, ok) }
             }
             "groups" -> {
